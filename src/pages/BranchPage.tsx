@@ -878,7 +878,7 @@ const BranchPage: React.FC = () => {
     }
 
     setCheckoutStatus('sending')
-    setCheckoutMessage('PortOne 카드 결제창을 준비하는 중입니다.')
+    setCheckoutMessage('KG이니시스 카드 결제창을 준비하는 중입니다.')
 
     try {
       const prepareResponse = await fetch('/api/payments/prepare', {
@@ -1637,7 +1637,7 @@ const BranchPage: React.FC = () => {
                           className="inline-flex items-center justify-center gap-2 rounded-full bg-[#06334a] px-5 py-3 text-sm font-black text-white transition hover:bg-ocean-teal disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <FaCreditCard />
-                          {checkoutStatus === 'sending' ? '결제 처리 중' : 'PortOne 카드 결제하기'}
+                          {checkoutStatus === 'sending' ? '결제 처리 중' : 'KG이니시스 카드 결제하기'}
                         </button>
                       </div>
                       <p className="rounded-xl bg-cyan-50 p-4 text-sm leading-6 text-slate-600">
@@ -1973,7 +1973,7 @@ const BranchPage: React.FC = () => {
                   <span className="text-2xl font-black text-white">{formatKrw(totalAmount)}</span>
                 </div>
                 <p className="mt-2 text-xs leading-6 text-slate-400">
-                  선택한 날짜와 인원 기준 결제 금액입니다. 장바구니에서 여러 상품을 한 번에 PortOne 카드 결제로 진행할 수 있습니다.
+                  선택한 날짜와 인원 기준 결제 금액입니다. 장바구니에서 여러 상품을 한 번에 KG이니시스 카드 결제로 진행할 수 있습니다.
                 </p>
               </div>
 
