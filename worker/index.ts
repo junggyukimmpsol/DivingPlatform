@@ -155,6 +155,8 @@ type PaidOrderRow = {
   memo: string | null
   user_id: string | null
   paid_at: string | null
+  created_at: string
+  updated_at: string
 }
 
 type PaidOrderItemRow = {
@@ -167,6 +169,11 @@ type PaidOrderItemRow = {
   guests: number
   unit_price_krw: number
   line_total_krw: number
+}
+
+type EmailDeliveryResult = {
+  sent: boolean
+  error?: string
 }
 
 const SESSION_COOKIE = 'diving_session'
@@ -971,8 +978,11 @@ const sendPaidOrderEmail = async (
   items: ReturnType<typeof normalizeOrderItems>,
   paymentId: string,
   totalAmount: number,
-) => {
-  if (!items) return json({ error: '예약 상품 정보가 올바르지 않습니다.' }, { status: 400 })
+): Promise<EmailDeliveryResult> => {
+  if (!items) return { sent: false, error: '예약 상품 정보가 올바르지 않습니다.' }
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    return { sent: false, error: '이메일 발송 설정이 필요합니다.' }
+  }
 
   const totalGuests = items.reduce((sum, item) => sum + item.guests, 0)
   const rows = items
@@ -989,6 +999,13 @@ const sendPaidOrderEmail = async (
     )
     .join('')
 
+  const notificationRecipients = Array.from(
+    new Set(
+      [customer.email.trim(), env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL]
+        .map((recipient) => recipient.trim())
+        .filter(Boolean),
+    ),
+  )
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -997,7 +1014,7 @@ const sendPaidOrderEmail = async (
     },
     body: JSON.stringify({
       from: env.EMAIL_FROM,
-      to: [env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL],
+      to: notificationRecipients,
       subject: `[Parks Local Diving] ${customer.name}님 결제 완료`,
       html: `
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
@@ -1037,10 +1054,15 @@ const sendPaidOrderEmail = async (
 
   if (!response.ok) {
     const detail = await response.text()
-    return json({ error: '결제 완료 이메일 발송에 실패했습니다.', detail }, { status: 502 })
+    console.error('Paid order email failed', {
+      paymentId,
+      status: response.status,
+      detail: detail.slice(0, 1000),
+    })
+    return { sent: false, error: '결제 완료 이메일 발송에 실패했습니다.' }
   }
 
-  return null
+  return { sent: true }
 }
 
 const sendPaidOrderEmailFromOrder = async (env: Env, order: PaidOrderRow, items: PaidOrderItemRow[]) =>
@@ -1250,8 +1272,6 @@ const handlePaymentPrepare = async (request: Request, env: Env) => {
 const handlePaymentComplete = async (request: Request, env: Env) => {
   const setupError = requireBindings(env)
   if (setupError) return setupError
-  const emailSetupError = requireEmailBindings(env)
-  if (emailSetupError) return emailSetupError
   if (!env.PORTONE_API_SECRET) return json({ error: 'PORTONE_API_SECRET 설정이 필요합니다.' }, { status: 503 })
 
   const body = (await request.json()) as {
@@ -1303,10 +1323,99 @@ const handlePaymentComplete = async (request: Request, env: Env) => {
     .DB!.prepare('SELECT * FROM paid_order_items WHERE order_id = ? ORDER BY created_at ASC')
     .bind(order.id)
     .all<PaidOrderItemRow>()
-  const emailError = await sendPaidOrderEmailFromOrder(env, { ...order, status: 'paid' }, itemsResponse.results || [])
-  if (emailError) return emailError
+  const emailResult = await sendPaidOrderEmailFromOrder(env, { ...order, status: 'paid' }, itemsResponse.results || [])
+  if (!emailResult.sent) {
+    console.error('Paid order completed but email notification failed', {
+      paymentId,
+      reason: emailResult.error || 'unknown',
+    })
+    return json({
+      ok: true,
+      notificationSent: false,
+      message: '결제가 완료되었고 예약이 저장되었습니다. 확인 메일 발송은 지연되고 있습니다.',
+    })
+  }
 
-  return json({ ok: true, message: '결제가 완료되었습니다. 예약 정보가 대표 이메일로 전송되었습니다.' })
+  return json({ ok: true, notificationSent: true, message: '결제가 완료되었습니다. 예약 정보가 구매자와 운영자 이메일로 전송되었습니다.' })
+}
+
+const handlePaymentWebhook = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+
+  const webhook = await request.json() as {
+    paymentId?: string
+    data?: { paymentId?: string }
+  }
+  const paymentId = String(webhook.data?.paymentId || webhook.paymentId || '').trim()
+  if (!paymentId) return json({ error: '웹훅에 결제번호가 없습니다.' }, { status: 400 })
+
+  const completionRequest = new Request(request.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ paymentId }),
+  })
+  return handlePaymentComplete(completionRequest, env)
+}
+
+const publicPaidOrder = (order: PaidOrderRow, items: PaidOrderItemRow[]) => ({
+  paymentId: order.payment_id,
+  status: order.status,
+  totalAmountKrw: order.total_amount_krw,
+  customerName: order.customer_name,
+  createdAt: order.created_at,
+  paidAt: order.paid_at,
+  items: items.map((item) => ({
+    locationName: item.location_name,
+    program: item.program,
+    tourDate: item.tour_date,
+    guests: item.guests,
+    unitPriceKrw: item.unit_price_krw,
+    lineTotalKrw: item.line_total_krw,
+  })),
+})
+
+const getPublicPaidOrder = async (env: Env, order: PaidOrderRow) => {
+  const itemsResponse = await env
+    .DB!.prepare('SELECT * FROM paid_order_items WHERE order_id = ? ORDER BY created_at ASC')
+    .bind(order.id)
+    .all<PaidOrderItemRow>()
+
+  return publicPaidOrder(order, itemsResponse.results || [])
+}
+
+const handleOrderHistory = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+
+  const userId = await getCurrentUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const ordersResponse = await env
+    .DB!.prepare('SELECT * FROM paid_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
+    .bind(userId)
+    .all<PaidOrderRow>()
+  const orders = await Promise.all((ordersResponse.results || []).map((order) => getPublicPaidOrder(env, order)))
+
+  return json({ orders })
+}
+
+const handleOrderLookup = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+
+  const body = (await request.json()) as { paymentId?: string; email?: string }
+  const paymentId = String(body.paymentId || '').trim()
+  const email = String(body.email || '').trim().toLowerCase()
+  if (!paymentId || !email) return json({ error: '결제번호와 구매자 이메일이 필요합니다.' }, { status: 400 })
+
+  const order = await env
+    .DB!.prepare('SELECT * FROM paid_orders WHERE payment_id = ? AND lower(customer_email) = ?')
+    .bind(paymentId, email)
+    .first<PaidOrderRow>()
+  if (!order) return json({ error: '일치하는 예약 내역을 찾을 수 없습니다.' }, { status: 404 })
+
+  return json({ order: await getPublicPaidOrder(env, order) })
 }
 
 const ensurePhotoWallet = async (env: Env, userId: string) => {
@@ -2188,6 +2297,12 @@ export default {
       if (url.pathname === '/api/orders/notify' && request.method === 'POST') {
         return handleOrderNotification(request, env)
       }
+      if (url.pathname === '/api/orders/history' && request.method === 'GET') {
+        return handleOrderHistory(request, env)
+      }
+      if (url.pathname === '/api/orders/lookup' && request.method === 'POST') {
+        return handleOrderLookup(request, env)
+      }
       if (url.pathname === '/api/payments/config' && request.method === 'GET') {
         return handlePaymentConfig(request, env)
       }
@@ -2196,6 +2311,9 @@ export default {
       }
       if (url.pathname === '/api/payments/complete' && request.method === 'POST') {
         return handlePaymentComplete(request, env)
+      }
+      if (url.pathname === '/api/payments/webhook' && request.method === 'POST') {
+        return handlePaymentWebhook(request, env)
       }
       if (url.pathname === '/api/photo-enhance/summary' && request.method === 'GET') {
         return handlePhotoSummary(request, env)

@@ -4,6 +4,7 @@ import HomePage from '../pages/HomePage'
 import BranchPage from '../pages/BranchPage'
 import AuthPage from '../pages/AuthPage'
 import ProfilePage from '../pages/ProfilePage'
+import ReservationsPage from '../pages/ReservationsPage'
 import VerifyEmailPage from '../pages/VerifyEmailPage'
 import PhotoEnhancePage from '../pages/PhotoEnhancePage'
 import PhotoCouponPage from '../pages/PhotoCouponPage'
@@ -16,6 +17,7 @@ const AppRouter: React.FC = () => {
       <Route path="/auth" element={<AuthPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/reservations" element={<ReservationsPage />} />
       <Route path="/photo-enhance" element={<PhotoEnhancePage />} />
       <Route path="/photo-coupon" element={<PhotoCouponPage />} />
       <Route path="/terms" element={<TermsPage />} />

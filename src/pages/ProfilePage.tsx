@@ -1,15 +1,73 @@
 import React, { FormEvent, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { FaCertificate, FaRulerVertical, FaSave, FaSignOutAlt, FaWeight } from 'react-icons/fa'
+import { FaCertificate, FaCheckCircle, FaClipboardList, FaClock, FaRulerVertical, FaSave, FaSignOutAlt, FaWeight } from 'react-icons/fa'
 import FormField from '../components/auth/FormField'
 import { useAuth } from '../contexts/AuthContext'
 import { getCertificateImageSizeError, MAX_CERTIFICATE_IMAGE_MB } from '../constants/upload'
+
+type ReservationItem = {
+  locationName: string
+  program: string
+  tourDate: string
+  guests: number
+  lineTotalKrw: number
+}
+
+type Reservation = {
+  paymentId: string
+  status: string
+  totalAmountKrw: number
+  createdAt: string
+  paidAt: string | null
+  items: ReservationItem[]
+}
+
+const formatKrw = (amount: number) => `${Math.round(amount).toLocaleString('ko-KR')}원`
+
+const reservationStatus = (status: string) => {
+  if (status === 'paid') return { label: '결제 완료', className: 'text-emerald-300', icon: FaCheckCircle }
+  if (status === 'pending') return { label: '결제 확인 대기', className: 'text-amber-300', icon: FaClock }
+  return { label: status, className: 'text-slate-300', icon: FaClock }
+}
 
 const ProfilePage: React.FC = () => {
   const { user, isLoading, updateProfile, logout } = useAuth()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [reservationsLoading, setReservationsLoading] = useState(true)
+  const [reservationsError, setReservationsError] = useState('')
+
+  React.useEffect(() => {
+    let active = true
+    if (!user) {
+      setReservations([])
+      setReservationsLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
+    setReservationsLoading(true)
+    setReservationsError('')
+    fetch('/api/orders/history', { credentials: 'include' })
+      .then(async (response) => {
+        const data = await response.json() as { orders?: Reservation[]; error?: string }
+        if (!response.ok) throw new Error(data.error || '예약 내역을 불러오지 못했습니다.')
+        if (active) setReservations(data.orders || [])
+      })
+      .catch((caught) => {
+        if (active) setReservationsError(caught instanceof Error ? caught.message : '예약 내역을 불러오지 못했습니다.')
+      })
+      .finally(() => {
+        if (active) setReservationsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user])
 
   if (isLoading) {
     return <div className="min-h-screen px-4 pt-32 text-center text-slate-300">불러오는 중...</div>
@@ -79,6 +137,58 @@ const ProfilePage: React.FC = () => {
             <p className="text-sm text-slate-400">부츠/핀 사이즈 참고</p>
           </div>
         </div>
+
+        <section className="mb-8 rounded-lg border border-white/10 bg-slate-900/80 p-5 md:p-8">
+          <div className="flex items-center gap-3">
+            <FaClipboardList className="text-2xl text-parks-gold" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Reservations</p>
+              <h2 className="mt-1 text-2xl font-black text-white">예약 내역</h2>
+            </div>
+          </div>
+
+          {reservationsLoading && <p className="mt-5 text-sm text-slate-400">예약 내역을 불러오는 중...</p>}
+          {!reservationsLoading && reservationsError && (
+            <p className="mt-5 rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{reservationsError}</p>
+          )}
+          {!reservationsLoading && !reservationsError && reservations.length === 0 && (
+            <p className="mt-5 rounded-lg border border-dashed border-white/10 px-4 py-5 text-sm text-slate-400">
+              아직 로그인 계정으로 결제한 예약이 없습니다. 비회원 결제는 결제번호와 이메일로 예약을 확인할 수 있습니다.
+            </p>
+          )}
+          <div className="mt-5 space-y-4">
+            {reservations.map((reservation) => {
+              const status = reservationStatus(reservation.status)
+              const StatusIcon = status.icon
+              return (
+                <article key={reservation.paymentId} className="rounded-lg border border-white/10 bg-white/5 p-4">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                    <div>
+                      <p className="text-sm font-black text-white">{reservation.items[0]?.program || 'Parks Local Diving 투어'}</p>
+                      <p className="mt-1 text-xs text-slate-400">결제번호: {reservation.paymentId}</p>
+                    </div>
+                    <p className={`inline-flex items-center gap-2 text-sm font-black ${status.className}`}>
+                      <StatusIcon />
+                      {status.label}
+                    </p>
+                  </div>
+                  <div className="mt-4 space-y-2 text-sm text-slate-300">
+                    {reservation.items.map((item) => (
+                      <div key={`${reservation.paymentId}-${item.tourDate}-${item.program}`} className="flex flex-col justify-between gap-1 border-t border-white/10 pt-2 sm:flex-row">
+                        <span>{item.locationName} · {item.tourDate} · {item.guests}명</span>
+                        <span className="font-bold text-white">{formatKrw(item.lineTotalKrw)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 flex justify-between border-t border-white/10 pt-3 text-sm">
+                    <span className="text-slate-400">총 결제금액</span>
+                    <span className="font-black text-parks-gold">{formatKrw(reservation.totalAmountKrw)}</span>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
 
         <form className="rounded-lg border border-white/10 bg-slate-900/80 p-5 md:p-8" onSubmit={handleSubmit}>
           <div className="grid gap-5 md:grid-cols-2">

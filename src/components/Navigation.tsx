@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import LanguageSwitcher from './LanguageSwitcher'
-import { FaHome, FaInfoCircle, FaShip, FaStar, FaBars, FaTimes, FaUserCircle, FaMagic } from 'react-icons/fa'
+import { FaClipboardList, FaHome, FaInfoCircle, FaShip, FaStar, FaBars, FaTimes, FaUserCircle, FaMagic } from 'react-icons/fa'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { DIVING_LOCATIONS } from '../data/diving-locations'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -113,6 +113,16 @@ const Navigation: React.FC = () => {
                 </Link>
               )}
               <Link
+                to="/reservations"
+                className={`hidden lg:flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition ${pathname === '/reservations'
+                  ? 'bg-parks-gold text-ocean-dark'
+                  : 'bg-white/5 text-slate-200 hover:bg-white/10 hover:text-parks-gold'
+                  }`}
+              >
+                <FaClipboardList size={16} />
+                <span>예약 내역</span>
+              </Link>
+              <Link
                 to={user ? '/profile' : '/auth'}
                 className={`hidden md:flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition ${pathname === '/profile' || pathname === '/auth'
                   ? 'bg-parks-gold text-ocean-dark'
@@ -211,6 +221,13 @@ const Navigation: React.FC = () => {
             >
               <FaUserCircle className="text-parks-gold" />
               <span>{user ? '내 다이빙 정보' : '로그인 / 회원가입'}</span>
+            </Link>
+            <Link
+              to="/reservations"
+              className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/5 p-4 font-bold text-white"
+            >
+              <FaClipboardList className="text-parks-gold" />
+              <span>예약 내역 조회</span>
             </Link>
             {user && (
               <Link

@@ -135,6 +135,7 @@ type PortOnePaymentRequest = {
   totalAmount: number
   currency: 'CURRENCY_KRW'
   payMethod: 'CARD'
+  noticeUrls?: string[]
   customer: {
     fullName: string
     email: string
@@ -641,6 +642,7 @@ const BranchPage: React.FC = () => {
   const [cartItems, setCartItems] = useState<CartItem[]>([])
   const [checkoutStatus, setCheckoutStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const [checkoutMessage, setCheckoutMessage] = useState('')
+  const [lastPaymentId, setLastPaymentId] = useState('')
   const [checkoutCustomer, setCheckoutCustomer] = useState<CheckoutCustomer>({
     name: '',
     email: '',
@@ -884,6 +886,7 @@ const BranchPage: React.FC = () => {
 
     setCheckoutStatus('sending')
     setCheckoutMessage('KG이니시스 카드 결제창을 준비하는 중입니다.')
+    let checkoutPaymentId = ''
 
     try {
       const prepareResponse = await fetch('/api/payments/prepare', {
@@ -908,6 +911,8 @@ const BranchPage: React.FC = () => {
         throw new Error(prepared.error || '결제 주문을 생성하지 못했습니다.')
       }
 
+      checkoutPaymentId = prepared.paymentId
+      setLastPaymentId(checkoutPaymentId)
       await loadPortOneSdk()
       const paymentCustomer = {
         fullName: prepared.customer?.fullName?.trim() || checkoutCustomer.name.trim(),
@@ -922,6 +927,7 @@ const BranchPage: React.FC = () => {
         totalAmount: prepared.totalAmount,
         currency: 'CURRENCY_KRW',
         payMethod: 'CARD',
+        noticeUrls: [`${window.location.origin}/api/payments/webhook`],
         customer: paymentCustomer,
       })
 
@@ -942,7 +948,10 @@ const BranchPage: React.FC = () => {
       })
       const data = await response.json() as { error?: string; message?: string }
 
-      if (!response.ok) throw new Error(data.error || '결제 확인에 실패했습니다.')
+      if (!response.ok) {
+        const paymentReference = checkoutPaymentId ? ` 결제번호: ${checkoutPaymentId}` : ''
+        throw new Error(`${data.error || '결제 확인에 실패했습니다.'}${paymentReference}`)
+      }
 
       setCheckoutStatus('sent')
       setCheckoutMessage(data.message || '결제가 완료되었습니다.')
@@ -1689,6 +1698,15 @@ const BranchPage: React.FC = () => {
                           : 'bg-amber-50 text-amber-700'
                     }`}>
                       {checkoutMessage}
+                    </p>
+                  )}
+                  {lastPaymentId && checkoutStatus !== 'idle' && (
+                    <p className="mt-3 rounded-xl border border-sky-100 bg-white px-4 py-3 text-xs leading-5 text-slate-500">
+                      결제번호 <span className="font-black text-slate-700">{lastPaymentId}</span>를 보관해주세요. 결제 확인이 지연되면 이 번호와 구매자 이메일로{' '}
+                      <Link to="/reservations" className="font-black text-ocean-teal underline underline-offset-4">
+                        예약 내역을 조회
+                      </Link>
+                      할 수 있습니다.
                     </p>
                   )}
                 </div>
