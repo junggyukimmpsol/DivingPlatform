@@ -121,29 +121,29 @@ type CheckoutCustomer = {
 
 type PortOnePaymentResponse = {
   code?: string
-  error_msg?: string
-  imp_uid?: string
   message?: string
-  merchant_uid?: string
   paymentId?: string
-  success?: boolean
+  pgCode?: string
+  pgMessage?: string
 }
 
 type PortOnePaymentRequest = {
+  storeId: string
   channelKey: string
-  pay_method: 'card'
-  merchant_uid: string
-  name: string
-  amount: number
-  buyer_email?: string
-  buyer_name?: string
-  buyer_tel?: string
-  m_redirect_url?: string
+  paymentId: string
+  orderName: string
+  totalAmount: number
+  currency: 'CURRENCY_KRW'
+  payMethod: 'CARD'
+}
+
+type PortOneSdk = {
+  requestPayment: (request: PortOnePaymentRequest) => Promise<PortOnePaymentResponse | undefined>
 }
 
 type PaymentPrepareResponse = {
+  storeId?: string
   channelKey?: string
-  customerCode?: string
   customer?: {
     email?: string
     fullName?: string
@@ -153,16 +153,12 @@ type PaymentPrepareResponse = {
   orderName?: string
   paymentId?: string
   provider?: string
-  storeId?: string
   totalAmount?: number
 }
 
 declare global {
   interface Window {
-    IMP?: {
-      init: (customerCode: string) => void
-      request_pay: (request: PortOnePaymentRequest, callback: (response: PortOnePaymentResponse) => void) => void
-    }
+    PortOne?: PortOneSdk
   }
 }
 
@@ -597,12 +593,12 @@ const getMonthKey = (date: Date) => date.getFullYear() * 12 + date.getMonth()
 
 const loadPortOneSdk = () =>
   new Promise<void>((resolve, reject) => {
-    if (window.IMP) {
+    if (window.PortOne) {
       resolve()
       return
     }
 
-    const existingScript = document.querySelector<HTMLScriptElement>('script[data-portone-v1-sdk="true"]')
+    const existingScript = document.querySelector<HTMLScriptElement>('script[data-portone-v2-sdk="true"]')
     if (existingScript) {
       existingScript.addEventListener('load', () => resolve(), { once: true })
       existingScript.addEventListener('error', () => reject(new Error('결제 SDK를 불러오지 못했습니다.')), { once: true })
@@ -610,22 +606,18 @@ const loadPortOneSdk = () =>
     }
 
     const script = document.createElement('script')
-    script.src = 'https://cdn.iamport.kr/v1/iamport.js'
+    script.src = 'https://cdn.portone.io/v2/browser-sdk.js'
     script.async = true
-    script.dataset.portoneV1Sdk = 'true'
+    script.dataset.portoneV2Sdk = 'true'
     script.onload = () => resolve()
     script.onerror = () => reject(new Error('결제 SDK를 불러오지 못했습니다.'))
     document.head.appendChild(script)
   })
 
-const requestPortOneV1Payment = (request: PortOnePaymentRequest) =>
-  new Promise<PortOnePaymentResponse>((resolve, reject) => {
-    if (!window.IMP) {
-      reject(new Error('결제 SDK가 준비되지 않았습니다.'))
-      return
-    }
-    window.IMP.request_pay(request, (response) => resolve(response))
-  })
+const requestPortOnePayment = (request: PortOnePaymentRequest) => {
+  if (!window.PortOne) return Promise.reject(new Error('결제 SDK가 준비되지 않았습니다.'))
+  return window.PortOne.requestPayment(request)
+}
 
 const BranchPage: React.FC = () => {
   const { pathname } = useLocation()
@@ -886,7 +878,7 @@ const BranchPage: React.FC = () => {
     }
 
     setCheckoutStatus('sending')
-    setCheckoutMessage('NHN KCP 카드 결제창을 준비하는 중입니다.')
+    setCheckoutMessage('PortOne 카드 결제창을 준비하는 중입니다.')
 
     try {
       const prepareResponse = await fetch('/api/payments/prepare', {
@@ -902,7 +894,7 @@ const BranchPage: React.FC = () => {
       const prepared = await prepareResponse.json() as PaymentPrepareResponse
       if (
         !prepareResponse.ok ||
-        !prepared.customerCode ||
+        !prepared.storeId ||
         !prepared.channelKey ||
         !prepared.paymentId ||
         !prepared.orderName ||
@@ -912,24 +904,20 @@ const BranchPage: React.FC = () => {
       }
 
       await loadPortOneSdk()
-      if (!window.IMP) throw new Error('결제 SDK가 준비되지 않았습니다.')
-      window.IMP.init(prepared.customerCode)
-
-      const payment = await requestPortOneV1Payment({
+      const payment = await requestPortOnePayment({
+        storeId: prepared.storeId,
         channelKey: prepared.channelKey,
-        pay_method: 'card',
-        merchant_uid: prepared.paymentId,
-        name: prepared.orderName,
-        amount: prepared.totalAmount,
-        buyer_name: prepared.customer?.fullName || checkoutCustomer.name,
-        buyer_email: prepared.customer?.email || checkoutCustomer.email,
-        buyer_tel: prepared.customer?.phoneNumber || checkoutCustomer.phone,
-        m_redirect_url: `${window.location.origin}${window.location.pathname}`,
+        paymentId: prepared.paymentId,
+        orderName: prepared.orderName,
+        totalAmount: prepared.totalAmount,
+        currency: 'CURRENCY_KRW',
+        payMethod: 'CARD',
       })
 
-      if (payment.success === false || payment.code) {
-        throw new Error(payment.error_msg || payment.message || '결제가 취소되었거나 실패했습니다.')
+      if (!payment || payment.code !== undefined) {
+        throw new Error(payment?.message || payment?.pgMessage || '결제가 취소되었거나 실패했습니다.')
       }
+      if (!payment.paymentId) throw new Error('결제 결과에 결제 ID가 없습니다.')
 
       setCheckoutMessage('결제 완료 여부를 확인하는 중입니다.')
 
@@ -938,8 +926,7 @@ const BranchPage: React.FC = () => {
         headers: { 'content-type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          paymentId: payment.merchant_uid || payment.paymentId || prepared.paymentId,
-          impUid: payment.imp_uid,
+          paymentId: payment.paymentId,
         }),
       })
       const data = await response.json() as { error?: string; message?: string }
@@ -1650,7 +1637,7 @@ const BranchPage: React.FC = () => {
                           className="inline-flex items-center justify-center gap-2 rounded-full bg-[#06334a] px-5 py-3 text-sm font-black text-white transition hover:bg-ocean-teal disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <FaCreditCard />
-                          {checkoutStatus === 'sending' ? '결제 처리 중' : 'NHN KCP 카드 결제하기'}
+                          {checkoutStatus === 'sending' ? '결제 처리 중' : 'PortOne 카드 결제하기'}
                         </button>
                       </div>
                       <p className="rounded-xl bg-cyan-50 p-4 text-sm leading-6 text-slate-600">
@@ -1986,7 +1973,7 @@ const BranchPage: React.FC = () => {
                   <span className="text-2xl font-black text-white">{formatKrw(totalAmount)}</span>
                 </div>
                 <p className="mt-2 text-xs leading-6 text-slate-400">
-                  선택한 날짜와 인원 기준 결제 금액입니다. 장바구니에서 여러 상품을 한 번에 NHN KCP 카드 결제로 진행할 수 있습니다.
+                  선택한 날짜와 인원 기준 결제 금액입니다. 장바구니에서 여러 상품을 한 번에 PortOne 카드 결제로 진행할 수 있습니다.
                 </p>
               </div>
 
