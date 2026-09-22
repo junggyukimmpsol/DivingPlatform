@@ -17,6 +17,8 @@ type Reservation = {
   paymentId: string
   status: string
   totalAmountKrw: number
+  cancelledAmountKrw: number
+  cancelledAt: string | null
   createdAt: string
   paidAt: string | null
   items: ReservationItem[]
@@ -26,6 +28,9 @@ const formatKrw = (amount: number) => `${Math.round(amount).toLocaleString('ko-K
 
 const reservationStatus = (status: string) => {
   if (status === 'paid') return { label: '결제 완료', className: 'text-emerald-300', icon: FaCheckCircle }
+  if (status === 'cancel_pending') return { label: '환불 처리 중', className: 'text-amber-300', icon: FaClock }
+  if (status === 'partially_cancelled') return { label: '부분 환불 완료', className: 'text-sky-300', icon: FaCheckCircle }
+  if (status === 'cancelled') return { label: '환불 완료', className: 'text-violet-300', icon: FaCheckCircle }
   if (status === 'pending') return { label: '결제 확인 대기', className: 'text-amber-300', icon: FaClock }
   return { label: status, className: 'text-slate-300', icon: FaClock }
 }
@@ -184,6 +189,15 @@ const ProfilePage: React.FC = () => {
                     <span className="text-slate-400">총 결제금액</span>
                     <span className="font-black text-parks-gold">{formatKrw(reservation.totalAmountKrw)}</span>
                   </div>
+                  {reservation.cancelledAmountKrw > 0 && (
+                    <div className="mt-2 flex justify-between text-sm">
+                      <span className="text-slate-400">누적 환불금액</span>
+                      <span className="font-black text-violet-300">{formatKrw(reservation.cancelledAmountKrw)}</span>
+                    </div>
+                  )}
+                  {reservation.cancelledAt && (
+                    <p className="mt-2 text-xs text-slate-500">환불 반영 시각: {reservation.cancelledAt}</p>
+                  )}
                 </article>
               )
             })}

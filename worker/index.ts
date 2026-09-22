@@ -1163,12 +1163,19 @@ const sendPaidOrderEmailFromOrder = async (
 
 const sendCancellationEmailFromOrder = async (env: Env, order: PaidOrderRow, items: PaidOrderItemRow[]) => {
   const isFullCancellation = order.status === 'cancelled'
+  const isPendingCancellation = order.status === 'cancel_pending'
   return sendPaidOrderEmailFromOrder(env, order, items, {
     subject: `[Parks Local Diving] ${order.customer_name}님 환불 처리 안내`,
-    title: isFullCancellation ? '예약 환불이 완료되었습니다' : '예약 부분 환불이 반영되었습니다',
-    notice: isFullCancellation
-      ? '결제 금액 전액 환불이 PortOne 결제 상태에 반영되었습니다.'
-      : '결제 금액 일부 환불이 PortOne 결제 상태에 반영되었습니다.',
+    title: isPendingCancellation
+      ? '예약 환불 요청이 접수되었습니다'
+      : isFullCancellation
+        ? '예약 환불이 완료되었습니다'
+        : '예약 부분 환불이 반영되었습니다',
+    notice: isPendingCancellation
+      ? '환불 요청이 접수되었으며 최종 처리 결과를 확인 중입니다.'
+      : isFullCancellation
+        ? '결제 금액 전액 환불이 PortOne 결제 상태에 반영되었습니다.'
+        : '결제 금액 일부 환불이 PortOne 결제 상태에 반영되었습니다.',
     amountLabel: '누적 환불금액',
     amount: order.cancelled_amount_krw || 0,
   })
@@ -1572,6 +1579,9 @@ const handlePaymentWebhook = async (request: Request, env: Env) => {
   }
   const paymentId = String(webhook.data?.paymentId || webhook.paymentId || '').trim()
   if (!paymentId) return json({ ok: true, ignored: true, message: '결제 관련 데이터가 아닌 웹훅은 무시했습니다.' })
+
+  const order = await env.DB!.prepare('SELECT id FROM paid_orders WHERE payment_id = ?').bind(paymentId).first<{ id: string }>()
+  if (!order) return json({ ok: true, ignored: true, message: '등록된 예약이 아닌 결제 웹훅은 무시했습니다.' })
 
   const completionRequest = new Request(request.url, {
     method: 'POST',
