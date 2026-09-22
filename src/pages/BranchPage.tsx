@@ -135,6 +135,11 @@ type PortOnePaymentRequest = {
   totalAmount: number
   currency: 'CURRENCY_KRW'
   payMethod: 'CARD'
+  customer: {
+    fullName: string
+    email: string
+    phoneNumber: string
+  }
 }
 
 type PortOneSdk = {
@@ -904,6 +909,11 @@ const BranchPage: React.FC = () => {
       }
 
       await loadPortOneSdk()
+      const paymentCustomer = {
+        fullName: prepared.customer?.fullName?.trim() || checkoutCustomer.name.trim(),
+        email: prepared.customer?.email?.trim() || checkoutCustomer.email.trim(),
+        phoneNumber: prepared.customer?.phoneNumber?.trim() || checkoutCustomer.phone.trim(),
+      }
       const payment = await requestPortOnePayment({
         storeId: prepared.storeId,
         channelKey: prepared.channelKey,
@@ -912,6 +922,7 @@ const BranchPage: React.FC = () => {
         totalAmount: prepared.totalAmount,
         currency: 'CURRENCY_KRW',
         payMethod: 'CARD',
+        customer: paymentCustomer,
       })
 
       if (!payment || payment.code !== undefined) {
