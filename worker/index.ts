@@ -1418,6 +1418,32 @@ const handleOrderLookup = async (request: Request, env: Env) => {
   return json({ order: await getPublicPaidOrder(env, order) })
 }
 
+const handleOrderConfirmationEmail = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+
+  const body = (await request.json()) as { paymentId?: string; email?: string }
+  const paymentId = String(body.paymentId || '').trim()
+  const email = String(body.email || '').trim().toLowerCase()
+  if (!paymentId || !email) return json({ error: '결제번호와 구매자 이메일이 필요합니다.' }, { status: 400 })
+
+  const order = await env
+    .DB!.prepare('SELECT * FROM paid_orders WHERE payment_id = ? AND lower(customer_email) = ?')
+    .bind(paymentId, email)
+    .first<PaidOrderRow>()
+  if (!order) return json({ error: '일치하는 예약 내역을 찾을 수 없습니다.' }, { status: 404 })
+  if (order.status !== 'paid') return json({ error: '아직 결제 완료로 확인되지 않은 예약입니다.' }, { status: 409 })
+
+  const itemsResponse = await env
+    .DB!.prepare('SELECT * FROM paid_order_items WHERE order_id = ? ORDER BY created_at ASC')
+    .bind(order.id)
+    .all<PaidOrderItemRow>()
+  const emailResult = await sendPaidOrderEmailFromOrder(env, order, itemsResponse.results || [])
+  if (!emailResult.sent) return json({ error: emailResult.error || '확인 메일 발송에 실패했습니다.' }, { status: 502 })
+
+  return json({ ok: true, message: '예약 확인 메일을 다시 발송했습니다.' })
+}
+
 const ensurePhotoWallet = async (env: Env, userId: string) => {
   const existing = await env
     .DB!.prepare('SELECT user_id, total_credits, used_credits FROM photo_credit_wallets WHERE user_id = ?')
@@ -2302,6 +2328,9 @@ export default {
       }
       if (url.pathname === '/api/orders/lookup' && request.method === 'POST') {
         return handleOrderLookup(request, env)
+      }
+      if (url.pathname === '/api/orders/confirmation-email' && request.method === 'POST') {
+        return handleOrderConfirmationEmail(request, env)
       }
       if (url.pathname === '/api/payments/config' && request.method === 'GET') {
         return handlePaymentConfig(request, env)

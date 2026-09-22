@@ -24,11 +24,14 @@ const ReservationsPage: React.FC = () => {
   const [email, setEmail] = useState('')
   const [reservation, setReservation] = useState<Reservation | null>(null)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [isResending, setIsResending] = useState(false)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
+    setMessage('')
     setReservation(null)
     setIsLoading(true)
 
@@ -45,6 +48,27 @@ const ReservationsPage: React.FC = () => {
       setError(caught instanceof Error ? caught.message : '예약 내역을 조회하지 못했습니다.')
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const resendConfirmationEmail = async () => {
+    if (!reservation) return
+    setError('')
+    setMessage('')
+    setIsResending(true)
+    try {
+      const response = await fetch('/api/orders/confirmation-email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paymentId: reservation.paymentId, email: email.trim() }),
+      })
+      const data = await response.json() as { message?: string; error?: string }
+      if (!response.ok) throw new Error(data.error || '확인 메일 발송에 실패했습니다.')
+      setMessage(data.message || '예약 확인 메일을 다시 발송했습니다.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '확인 메일 발송에 실패했습니다.')
+    } finally {
+      setIsResending(false)
     }
   }
 
@@ -113,6 +137,17 @@ const ReservationsPage: React.FC = () => {
                 <span>총 결제금액</span>
                 <span>{formatKrw(reservation.totalAmountKrw)}</span>
               </div>
+              {reservation.status === 'paid' && (
+                <button
+                  type="button"
+                  onClick={resendConfirmationEmail}
+                  disabled={isResending}
+                  className="mt-4 w-full rounded-full border border-emerald-200 bg-white px-4 py-3 text-sm font-black text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isResending ? '메일 발송 중...' : '예약 확인 메일 다시 받기'}
+                </button>
+              )}
+              {message && <p className="mt-3 text-sm font-bold text-emerald-700">{message}</p>}
             </section>
           )}
 
