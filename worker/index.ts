@@ -155,6 +155,8 @@ type PaidOrderRow = {
   memo: string | null
   user_id: string | null
   paid_at: string | null
+  cancelled_amount_krw: number
+  cancelled_at: string | null
   created_at: string
   updated_at: string
 }
@@ -176,6 +178,31 @@ type EmailDeliveryResult = {
   customerSent: boolean
   adminSent: boolean
   error?: string
+}
+
+type OrderEmailCopy = {
+  subject: string
+  title: string
+  notice: string
+  amountLabel: string
+  amount: number
+}
+
+type PortOnePaymentCancellation = {
+  status?: string
+  id?: string
+  totalAmount?: number
+  reason?: string
+  cancelledAt?: string
+  requestedAt?: string
+}
+
+type PortOnePayment = {
+  id?: string
+  status?: string
+  amount?: { total?: number }
+  cancellations?: PortOnePaymentCancellation[]
+  cancelledAt?: string
 }
 
 const SESSION_COOKIE = 'diving_session'
@@ -980,6 +1007,13 @@ const sendPaidOrderEmail = async (
   items: ReturnType<typeof normalizeOrderItems>,
   paymentId: string,
   totalAmount: number,
+  copy: OrderEmailCopy = {
+    subject: `[Parks Local Diving] ${customer.name}님 결제 완료`,
+    title: '장바구니 결제가 완료되었습니다',
+    notice: '결제 및 예약 정보가 접수되었습니다.',
+    amountLabel: '총 결제금액',
+    amount: totalAmount,
+  },
 ): Promise<EmailDeliveryResult> => {
   if (!items) return { sent: false, customerSent: false, adminSent: false, error: '예약 상품 정보가 올바르지 않습니다.' }
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
@@ -1014,10 +1048,11 @@ const sendPaidOrderEmail = async (
 
   const emailPayload = {
     from: env.EMAIL_FROM,
-    subject: `[Parks Local Diving] ${customer.name}님 결제 완료`,
+    subject: copy.subject,
     html: `
       <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
-        <h2>장바구니 결제가 완료되었습니다</h2>
+        <h2>${escapeHtml(copy.title)}</h2>
+        <p>${escapeHtml(copy.notice)}</p>
         <p>결제번호: ${escapeHtml(paymentId)}</p>
         <h3>예약자 정보</h3>
         <ul>
@@ -1045,7 +1080,7 @@ const sendPaidOrderEmail = async (
           </thead>
           <tbody>${rows}</tbody>
         </table>
-        <p style="font-size:16px;font-weight:700">총 ${totalGuests}명 / ${formatKrw(totalAmount)}</p>
+        <p style="font-size:16px;font-weight:700">총 ${totalGuests}명 / ${escapeHtml(copy.amountLabel)} ${formatKrw(copy.amount)}</p>
       </div>
     `,
   }
@@ -1092,7 +1127,12 @@ const sendPaidOrderEmail = async (
   }
 }
 
-const sendPaidOrderEmailFromOrder = async (env: Env, order: PaidOrderRow, items: PaidOrderItemRow[]) =>
+const sendPaidOrderEmailFromOrder = async (
+  env: Env,
+  order: PaidOrderRow,
+  items: PaidOrderItemRow[],
+  copy?: OrderEmailCopy,
+) =>
   sendPaidOrderEmail(
     env,
     {
@@ -1118,7 +1158,21 @@ const sendPaidOrderEmailFromOrder = async (env: Env, order: PaidOrderRow, items:
     })),
     order.payment_id,
     order.total_amount_krw,
+    copy,
   )
+
+const sendCancellationEmailFromOrder = async (env: Env, order: PaidOrderRow, items: PaidOrderItemRow[]) => {
+  const isFullCancellation = order.status === 'cancelled'
+  return sendPaidOrderEmailFromOrder(env, order, items, {
+    subject: `[Parks Local Diving] ${order.customer_name}님 환불 처리 안내`,
+    title: isFullCancellation ? '예약 환불이 완료되었습니다' : '예약 부분 환불이 반영되었습니다',
+    notice: isFullCancellation
+      ? '결제 금액 전액 환불이 PortOne 결제 상태에 반영되었습니다.'
+      : '결제 금액 일부 환불이 PortOne 결제 상태에 반영되었습니다.',
+    amountLabel: '누적 환불금액',
+    amount: order.cancelled_amount_krw || 0,
+  })
+}
 
 const handlePaymentConfig = async (_request: Request, env: Env) => {
   if (!env.PORTONE_STORE_ID || !env.PORTONE_CHANNEL_KEY) {
@@ -1296,21 +1350,7 @@ const handlePaymentPrepare = async (request: Request, env: Env) => {
   })
 }
 
-const handlePaymentComplete = async (request: Request, env: Env) => {
-  const setupError = requireBindings(env)
-  if (setupError) return setupError
-  if (!env.PORTONE_API_SECRET) return json({ error: 'PORTONE_API_SECRET 설정이 필요합니다.' }, { status: 503 })
-
-  const body = (await request.json()) as {
-    paymentId?: string
-  }
-  const paymentId = String(body.paymentId || '').trim()
-  if (!paymentId) return json({ error: '결제번호가 없습니다.' }, { status: 400 })
-
-  const order = await env.DB!.prepare('SELECT * FROM paid_orders WHERE payment_id = ?').bind(paymentId).first<PaidOrderRow>()
-  if (!order) return json({ error: '결제 대기 주문을 찾을 수 없습니다.' }, { status: 404 })
-  if (order.status === 'paid') return json({ ok: true, message: '이미 결제 완료 처리된 예약입니다.' })
-
+const fetchPortOnePayment = async (paymentId: string, env: Env) => {
   const paymentResponse = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}`, {
     headers: {
       authorization: `PortOne ${env.PORTONE_API_SECRET}`,
@@ -1324,22 +1364,164 @@ const handlePaymentComplete = async (request: Request, env: Env) => {
       status: paymentResponse.status,
       detail: detail.slice(0, 1000),
     })
-    return json({ error: '포트원 결제 조회에 실패했습니다.' }, { status: 502 })
+    return null
   }
 
-  const payment = await paymentResponse.json() as {
-    id?: string
-    status?: string
-    amount?: { total?: number }
+  return await paymentResponse.json() as PortOnePayment
+}
+
+const getCancellationSummary = (payment: PortOnePayment) => {
+  const cancellations = Array.isArray(payment.cancellations) ? payment.cancellations : []
+  const successfulCancellations = cancellations.filter(
+    (cancellation) => String(cancellation.status || '').toUpperCase() === 'SUCCEEDED',
+  )
+  const totalAmount = Number(payment.amount?.total ?? 0)
+  const summedAmount = successfulCancellations.reduce(
+    (sum, cancellation) => sum + Math.max(0, Number(cancellation.totalAmount ?? 0)),
+    0,
+  )
+  const paymentStatus = String(payment.status || '').toUpperCase()
+  const cancelledAmount = paymentStatus === 'CANCELLED' && summedAmount === 0
+    ? totalAmount
+    : Math.min(totalAmount, summedAmount)
+  const latestCancellation = successfulCancellations[successfulCancellations.length - 1]
+
+  return {
+    paymentStatus,
+    totalAmount,
+    cancelledAmount,
+    cancelledAt: payment.cancelledAt || latestCancellation?.cancelledAt || null,
+    reason: latestCancellation?.reason || '',
   }
+}
+
+const getLocalCancellationStatus = (summary: ReturnType<typeof getCancellationSummary>) => {
+  if (summary.paymentStatus === 'CANCELLED' || summary.cancelledAmount >= summary.totalAmount) return 'cancelled'
+  if (summary.paymentStatus === 'PARTIAL_CANCELLED' || summary.cancelledAmount > 0) return 'partially_cancelled'
+  if (summary.paymentStatus === 'CANCEL_PENDING' || summary.paymentStatus === 'CANCELLATION_PENDING') return 'cancel_pending'
+  return null
+}
+
+const syncOrderCancellation = async (
+  env: Env,
+  order: PaidOrderRow,
+  payment: PortOnePayment,
+) => {
+  const summary = getCancellationSummary(payment)
+  const nextStatus = getLocalCancellationStatus(summary)
+  if (!nextStatus) return { changed: false, ...summary, status: order.status }
+
+  const cancelledAt = summary.cancelledAt || order.cancelled_at || null
+  const updateResult = await env
+    .DB!
+    .prepare(
+      `UPDATE paid_orders
+       SET status = ?,
+           cancelled_amount_krw = ?,
+           cancelled_at = ?,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?
+         AND (
+           status != ? OR
+           COALESCE(cancelled_amount_krw, 0) != ? OR
+           COALESCE(cancelled_at, '') != COALESCE(?, '')
+         )`,
+    )
+    .bind(
+      nextStatus,
+      summary.cancelledAmount,
+      cancelledAt,
+      order.id,
+      nextStatus,
+      summary.cancelledAmount,
+      cancelledAt,
+    )
+    .run()
+  const changed = Number((updateResult.meta as { changes?: number } | undefined)?.changes || 0) > 0
+
+  return {
+    changed,
+    ...summary,
+    status: nextStatus,
+    cancelledAt,
+  }
+}
+
+const handlePaymentComplete = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  if (!env.PORTONE_API_SECRET) return json({ error: 'PORTONE_API_SECRET 설정이 필요합니다.' }, { status: 503 })
+
+  const body = (await request.json()) as {
+    paymentId?: string
+  }
+  const paymentId = String(body.paymentId || '').trim()
+  if (!paymentId) return json({ error: '결제번호가 없습니다.' }, { status: 400 })
+
+  const order = await env.DB!.prepare('SELECT * FROM paid_orders WHERE payment_id = ?').bind(paymentId).first<PaidOrderRow>()
+  if (!order) return json({ error: '결제 대기 주문을 찾을 수 없습니다.' }, { status: 404 })
+  const payment = await fetchPortOnePayment(paymentId, env)
+  if (!payment) return json({ error: '포트원 결제 조회에 실패했습니다.' }, { status: 502 })
   if (payment.id && payment.id !== paymentId) {
     return json({ error: '포트원 결제번호와 예약 주문번호가 일치하지 않습니다.' }, { status: 400 })
   }
 
   const paidAmount = Number(payment.amount?.total ?? 0)
   const paymentStatus = String(payment.status || '').toUpperCase()
-  if (paymentStatus !== 'PAID') return json({ error: '결제가 완료된 상태가 아닙니다.' }, { status: 400 })
   if (paidAmount !== order.total_amount_krw) return json({ error: '실제 결제금액이 장바구니 금액과 일치하지 않습니다.' }, { status: 400 })
+
+  const cancellationSummary = getCancellationSummary(payment)
+  const cancellationStatus = getLocalCancellationStatus(cancellationSummary)
+  if (cancellationStatus) {
+    const syncResult = await syncOrderCancellation(env, order, payment)
+    if (!syncResult.changed || cancellationStatus === 'cancel_pending') {
+      return json({
+        ok: true,
+        status: cancellationStatus,
+        cancelledAmountKrw: syncResult.cancelledAmount,
+        message: cancellationStatus === 'cancel_pending'
+          ? '환불 요청이 접수되었고 최종 처리 결과를 기다리는 중입니다.'
+          : '환불 상태가 이미 예약 내역에 반영되어 있습니다.',
+      })
+    }
+
+    const itemsResponse = await env
+      .DB!.prepare('SELECT * FROM paid_order_items WHERE order_id = ? ORDER BY created_at ASC')
+      .bind(order.id)
+      .all<PaidOrderItemRow>()
+    const cancellationOrder = {
+      ...order,
+      status: syncResult.status,
+      cancelled_amount_krw: syncResult.cancelledAmount,
+      cancelled_at: syncResult.cancelledAt,
+    }
+    const emailResult = await sendCancellationEmailFromOrder(env, cancellationOrder, itemsResponse.results || [])
+    if (!emailResult.sent) {
+      console.error('Order cancellation synced but email notification failed', {
+        paymentId,
+        status: syncResult.status,
+        reason: emailResult.error || 'unknown',
+      })
+    }
+
+    return json({
+      ok: true,
+      status: syncResult.status,
+      cancelledAmountKrw: syncResult.cancelledAmount,
+      notificationSent: emailResult.customerSent,
+      customerNotificationSent: emailResult.customerSent,
+      adminNotificationSent: emailResult.adminSent,
+      message: syncResult.status === 'cancelled'
+        ? '전액 환불이 예약 내역에 반영되었습니다.'
+        : '부분 환불이 예약 내역에 반영되었습니다.',
+    })
+  }
+
+  if (paymentStatus !== 'PAID') return json({ error: '결제가 완료된 상태가 아닙니다.' }, { status: 400 })
+  if (order.status === 'paid') return json({ ok: true, message: '이미 결제 완료 처리된 예약입니다.' })
+  if (order.status === 'cancelled' || order.status === 'partially_cancelled') {
+    return json({ error: '이미 환불 처리된 예약은 다시 결제 완료로 변경할 수 없습니다.' }, { status: 409 })
+  }
 
   await env
     .DB!.prepare("UPDATE paid_orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -1384,11 +1566,12 @@ const handlePaymentWebhook = async (request: Request, env: Env) => {
   if (setupError) return setupError
 
   const webhook = await request.json() as {
+    type?: string
     paymentId?: string
     data?: { paymentId?: string }
   }
   const paymentId = String(webhook.data?.paymentId || webhook.paymentId || '').trim()
-  if (!paymentId) return json({ error: '웹훅에 결제번호가 없습니다.' }, { status: 400 })
+  if (!paymentId) return json({ ok: true, ignored: true, message: '결제 관련 데이터가 아닌 웹훅은 무시했습니다.' })
 
   const completionRequest = new Request(request.url, {
     method: 'POST',
@@ -1405,6 +1588,8 @@ const publicPaidOrder = (order: PaidOrderRow, items: PaidOrderItemRow[]) => ({
   customerName: order.customer_name,
   createdAt: order.created_at,
   paidAt: order.paid_at,
+  cancelledAmountKrw: order.cancelled_amount_krw || 0,
+  cancelledAt: order.cancelled_at,
   items: items.map((item) => ({
     locationName: item.location_name,
     program: item.program,
@@ -1488,6 +1673,40 @@ const handleOrderConfirmationEmail = async (request: Request, env: Env) => {
   }
 
   return json({ ok: true, message: '예약 확인 메일을 다시 발송했습니다.' })
+}
+
+const handleOrderCancellationEmail = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+
+  const body = (await request.json()) as { paymentId?: string; email?: string }
+  const paymentId = String(body.paymentId || '').trim()
+  const email = String(body.email || '').trim().toLowerCase()
+  if (!paymentId || !email) return json({ error: '결제번호와 구매자 이메일이 필요합니다.' }, { status: 400 })
+
+  const order = await env
+    .DB!.prepare('SELECT * FROM paid_orders WHERE payment_id = ? AND lower(customer_email) = ?')
+    .bind(paymentId, email)
+    .first<PaidOrderRow>()
+  if (!order) return json({ error: '일치하는 예약 내역을 찾을 수 없습니다.' }, { status: 404 })
+  if (!['cancel_pending', 'partially_cancelled', 'cancelled'].includes(order.status)) {
+    return json({ error: '아직 환불 처리된 예약이 아닙니다.' }, { status: 409 })
+  }
+
+  const itemsResponse = await env
+    .DB!.prepare('SELECT * FROM paid_order_items WHERE order_id = ? ORDER BY created_at ASC')
+    .bind(order.id)
+    .all<PaidOrderItemRow>()
+  const emailResult = await sendCancellationEmailFromOrder(env, order, itemsResponse.results || [])
+  if (!emailResult.sent) {
+    return json({
+      error: emailResult.error || '환불 안내 메일 발송에 실패했습니다.',
+      customerNotificationSent: emailResult.customerSent,
+      adminNotificationSent: emailResult.adminSent,
+    }, { status: 502 })
+  }
+
+  return json({ ok: true, message: '환불 안내 메일을 다시 발송했습니다.' })
 }
 
 const ensurePhotoWallet = async (env: Env, userId: string) => {
@@ -2377,6 +2596,9 @@ export default {
       }
       if (url.pathname === '/api/orders/confirmation-email' && request.method === 'POST') {
         return handleOrderConfirmationEmail(request, env)
+      }
+      if (url.pathname === '/api/orders/cancellation-email' && request.method === 'POST') {
+        return handleOrderCancellationEmail(request, env)
       }
       if (url.pathname === '/api/payments/config' && request.method === 'GET') {
         return handlePaymentConfig(request, env)

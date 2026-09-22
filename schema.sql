@@ -133,6 +133,8 @@ CREATE TABLE IF NOT EXISTS paid_orders (
   memo TEXT,
   user_id TEXT,
   paid_at TEXT,
+  cancelled_amount_krw INTEGER NOT NULL DEFAULT 0,
+  cancelled_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
