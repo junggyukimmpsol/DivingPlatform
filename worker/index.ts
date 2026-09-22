@@ -173,6 +173,8 @@ type PaidOrderItemRow = {
 
 type EmailDeliveryResult = {
   sent: boolean
+  customerSent: boolean
+  adminSent: boolean
   error?: string
 }
 
@@ -979,9 +981,9 @@ const sendPaidOrderEmail = async (
   paymentId: string,
   totalAmount: number,
 ): Promise<EmailDeliveryResult> => {
-  if (!items) return { sent: false, error: '예약 상품 정보가 올바르지 않습니다.' }
+  if (!items) return { sent: false, customerSent: false, adminSent: false, error: '예약 상품 정보가 올바르지 않습니다.' }
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    return { sent: false, error: '이메일 발송 설정이 필요합니다.' }
+    return { sent: false, customerSent: false, adminSent: false, error: '이메일 발송 설정이 필요합니다.' }
   }
 
   const totalGuests = items.reduce((sum, item) => sum + item.guests, 0)
@@ -999,70 +1001,95 @@ const sendPaidOrderEmail = async (
     )
     .join('')
 
-  const notificationRecipients = Array.from(
-    new Set(
-      [customer.email.trim(), env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL]
-        .map((recipient) => recipient.trim())
-        .filter(Boolean),
-    ),
-  )
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${env.RESEND_API_KEY}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: env.EMAIL_FROM,
-      to: notificationRecipients,
-      subject: `[Parks Local Diving] ${customer.name}님 결제 완료`,
-      html: `
-        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
-          <h2>장바구니 결제가 완료되었습니다</h2>
-          <p>결제번호: ${escapeHtml(paymentId)}</p>
-          <h3>예약자 정보</h3>
-          <ul>
-            <li>이름: ${escapeHtml(customer.name)}</li>
-            <li>이메일: ${escapeHtml(customer.email)}</li>
-            <li>연락처: ${escapeHtml(customer.phone)}</li>
-            <li>자격증: ${escapeHtml(customer.certificationAgency || '미입력')} / ${escapeHtml(customer.certificationLevel || '미입력')}</li>
-            <li>자격증 사진: ${customer.hasCertificationImage ? '등록됨' : '비회원 결제 또는 미등록'}</li>
-            <li>키: ${escapeHtml(customer.heightCm || '미입력')} cm</li>
-            <li>몸무게: ${escapeHtml(customer.weightKg || '미입력')} kg</li>
-            <li>발 사이즈: ${escapeHtml(customer.footSizeMm || '미입력')} mm</li>
-            <li>선호 수트 사이즈: ${escapeHtml(customer.preferredSuitSize || '미입력')}</li>
-            <li>메모: ${escapeHtml(customer.memo || '미입력')}</li>
-          </ul>
-          <h3>구매 옵션</h3>
-          <table style="width:100%;border-collapse:collapse;font-size:14px">
-            <thead>
-              <tr style="background:#f1f5f9">
-                <th style="padding:10px;text-align:left">지역</th>
-                <th style="padding:10px;text-align:left">상품</th>
-                <th style="padding:10px;text-align:left">날짜</th>
-                <th style="padding:10px;text-align:right">인원</th>
-                <th style="padding:10px;text-align:right">금액</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <p style="font-size:16px;font-weight:700">총 ${totalGuests}명 / ${formatKrw(totalAmount)}</p>
-        </div>
-      `,
-    }),
-  })
+  const recipientRoles = new Map<string, Set<'customer' | 'admin'>>()
+  const addRecipient = (email: string, role: 'customer' | 'admin') => {
+    const normalizedEmail = email.trim()
+    if (!normalizedEmail) return
+    const roles = recipientRoles.get(normalizedEmail) || new Set<'customer' | 'admin'>()
+    roles.add(role)
+    recipientRoles.set(normalizedEmail, roles)
+  }
+  addRecipient(customer.email, 'customer')
+  addRecipient(env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL, 'admin')
 
-  if (!response.ok) {
-    const detail = await response.text()
-    console.error('Paid order email failed', {
-      paymentId,
-      status: response.status,
-      detail: detail.slice(0, 1000),
-    })
-    return { sent: false, error: '결제 완료 이메일 발송에 실패했습니다.' }
+  const emailPayload = {
+    from: env.EMAIL_FROM,
+    subject: `[Parks Local Diving] ${customer.name}님 결제 완료`,
+    html: `
+      <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
+        <h2>장바구니 결제가 완료되었습니다</h2>
+        <p>결제번호: ${escapeHtml(paymentId)}</p>
+        <h3>예약자 정보</h3>
+        <ul>
+          <li>이름: ${escapeHtml(customer.name)}</li>
+          <li>이메일: ${escapeHtml(customer.email)}</li>
+          <li>연락처: ${escapeHtml(customer.phone)}</li>
+          <li>자격증: ${escapeHtml(customer.certificationAgency || '미입력')} / ${escapeHtml(customer.certificationLevel || '미입력')}</li>
+          <li>자격증 사진: ${customer.hasCertificationImage ? '등록됨' : '비회원 결제 또는 미등록'}</li>
+          <li>키: ${escapeHtml(customer.heightCm || '미입력')} cm</li>
+          <li>몸무게: ${escapeHtml(customer.weightKg || '미입력')} kg</li>
+          <li>발 사이즈: ${escapeHtml(customer.footSizeMm || '미입력')} mm</li>
+          <li>선호 수트 사이즈: ${escapeHtml(customer.preferredSuitSize || '미입력')}</li>
+          <li>메모: ${escapeHtml(customer.memo || '미입력')}</li>
+        </ul>
+        <h3>구매 옵션</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:14px">
+          <thead>
+            <tr style="background:#f1f5f9">
+              <th style="padding:10px;text-align:left">지역</th>
+              <th style="padding:10px;text-align:left">상품</th>
+              <th style="padding:10px;text-align:left">날짜</th>
+              <th style="padding:10px;text-align:right">인원</th>
+              <th style="padding:10px;text-align:right">금액</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <p style="font-size:16px;font-weight:700">총 ${totalGuests}명 / ${formatKrw(totalAmount)}</p>
+      </div>
+    `,
   }
 
-  return { sent: true }
+  let customerSent = false
+  let adminSent = false
+  const errors: string[] = []
+  for (const [recipient, roles] of recipientRoles) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ ...emailPayload, to: [recipient] }),
+    })
+
+    if (!response.ok) {
+      const detail = await response.text()
+      console.error('Paid order email failed', {
+        paymentId,
+        recipientRole: Array.from(roles).join('+'),
+        status: response.status,
+        detail: detail.slice(0, 1000),
+      })
+      const audience = roles.has('customer') && roles.has('admin')
+        ? '구매자/운영자'
+        : roles.has('customer')
+          ? '구매자'
+          : '운영자'
+      errors.push(`${audience} 이메일 발송 실패`)
+      continue
+    }
+
+    if (roles.has('customer')) customerSent = true
+    if (roles.has('admin')) adminSent = true
+  }
+
+  return {
+    sent: customerSent && adminSent,
+    customerSent,
+    adminSent,
+    error: errors.length ? errors.join(', ') : undefined,
+  }
 }
 
 const sendPaidOrderEmailFromOrder = async (env: Env, order: PaidOrderRow, items: PaidOrderItemRow[]) =>
@@ -1329,14 +1356,27 @@ const handlePaymentComplete = async (request: Request, env: Env) => {
       paymentId,
       reason: emailResult.error || 'unknown',
     })
+    const message = emailResult.adminSent && !emailResult.customerSent
+      ? '결제가 완료되었고 예약이 저장되었습니다. 운영자 메일은 전송되었지만 구매자 확인 메일은 발송되지 않았습니다.'
+      : emailResult.customerSent && !emailResult.adminSent
+        ? '결제가 완료되었고 예약이 저장되었습니다. 구매자 메일은 전송되었지만 운영자 알림 메일은 발송되지 않았습니다.'
+        : '결제가 완료되었고 예약이 저장되었습니다. 확인 메일 발송은 지연되고 있습니다.'
     return json({
       ok: true,
-      notificationSent: false,
-      message: '결제가 완료되었고 예약이 저장되었습니다. 확인 메일 발송은 지연되고 있습니다.',
+      notificationSent: emailResult.customerSent,
+      customerNotificationSent: emailResult.customerSent,
+      adminNotificationSent: emailResult.adminSent,
+      message,
     })
   }
 
-  return json({ ok: true, notificationSent: true, message: '결제가 완료되었습니다. 예약 정보가 구매자와 운영자 이메일로 전송되었습니다.' })
+  return json({
+    ok: true,
+    notificationSent: true,
+    customerNotificationSent: true,
+    adminNotificationSent: true,
+    message: '결제가 완료되었습니다. 예약 정보가 구매자와 운영자 이메일로 전송되었습니다.',
+  })
 }
 
 const handlePaymentWebhook = async (request: Request, env: Env) => {
@@ -1439,7 +1479,13 @@ const handleOrderConfirmationEmail = async (request: Request, env: Env) => {
     .bind(order.id)
     .all<PaidOrderItemRow>()
   const emailResult = await sendPaidOrderEmailFromOrder(env, order, itemsResponse.results || [])
-  if (!emailResult.sent) return json({ error: emailResult.error || '확인 메일 발송에 실패했습니다.' }, { status: 502 })
+  if (!emailResult.sent) {
+    return json({
+      error: emailResult.error || '확인 메일 발송에 실패했습니다.',
+      customerNotificationSent: emailResult.customerSent,
+      adminNotificationSent: emailResult.adminSent,
+    }, { status: 502 })
+  }
 
   return json({ ok: true, message: '예약 확인 메일을 다시 발송했습니다.' })
 }
