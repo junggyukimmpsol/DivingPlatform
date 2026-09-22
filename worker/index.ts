@@ -1271,6 +1271,12 @@ const handlePaymentComplete = async (request: Request, env: Env) => {
   })
 
   if (!paymentResponse.ok) {
+    const detail = await paymentResponse.text()
+    console.error('PortOne payment lookup failed', {
+      paymentId,
+      status: paymentResponse.status,
+      detail: detail.slice(0, 1000),
+    })
     return json({ error: '포트원 결제 조회에 실패했습니다.' }, { status: 502 })
   }
 
