@@ -90,7 +90,7 @@ const HomePage: React.FC = () => {
               Parks Local Diving
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-white/90 drop-shadow md:text-xl">
-              세부, 보홀, 코타키나발루, 발리, 나트랑의 검증된 현지 다이빙 투어를 비교하고 예약하세요.
+              세부, 보홀, 코타키나발루, 발리, 나트랑, 푸꾸옥, 푸켓의 검증된 현지 다이빙 투어를 비교하고 예약하세요.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-2 rounded-full border border-parks-gold/60 bg-[#03283b]/80 px-4 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md sm:text-sm">
@@ -111,7 +111,7 @@ const HomePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid max-w-6xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+          <div className="grid max-w-7xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {DIVING_LOCATIONS.map((location, index) => {
               const locT = t.locations.locations[index]
               return (

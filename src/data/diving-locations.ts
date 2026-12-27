@@ -119,4 +119,38 @@ export const DIVING_LOCATIONS: DivingLocation[] = [
     description: '나트랑 시내 무료 픽업과 Dam Bay 또는 Madonna Rock 2회 보트 다이빙',
     path: '/vietnam/nha-trang',
   },
+
+  // 베트남 - 푸꾸옥 (Phu Quoc)
+  {
+    id: 'phu-quoc',
+    name: 'Phu Quoc',
+    nameKo: '푸꾸옥',
+    coordinates: {
+      lat: 10.2899,
+      lng: 103.9840,
+      x: 230,
+      y: 420,
+    },
+    color: 'from-teal-500 to-cyan-700',
+    icon: 'vn',
+    description: '안토이 군도 혼똔·혼몽타이·혼감기 섬 보트 다이빙 (오픈 준비 중)',
+    path: '/vietnam/phu-quoc',
+  },
+
+  // 태국 - 푸켓 (Phuket)
+  {
+    id: 'phuket',
+    name: 'Phuket',
+    nameKo: '푸켓',
+    coordinates: {
+      lat: 7.8804,
+      lng: 98.3923,
+      x: 120,
+      y: 500,
+    },
+    color: 'from-amber-500 to-orange-700',
+    icon: 'th',
+    description: '안다만해 라차섬·피피섬 보트 다이빙 & 골프 콤보 연계 (오픈 준비 중)',
+    path: '/thailand/phuket',
+  },
 ]

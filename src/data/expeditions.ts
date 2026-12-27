@@ -124,6 +124,7 @@ export const GOLF_DESTINATIONS: GolfDestination[] = [
     citySlug: 'phuket',
     nameKo: '태국 푸켓',
     nameEn: 'Phuket, Thailand',
+    divingPath: '/thailand/phuket',
     description:
       '동남아 최상급 리조트·골프 인프라와 안다만해 다이빙을 함께 즐길 수 있는 프리미엄 콤보 거점입니다.',
     courseHighlights: [

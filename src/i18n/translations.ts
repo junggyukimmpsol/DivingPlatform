@@ -13,7 +13,7 @@ export const translations = {
       badge: 'PADI 5 Star Diving Shop',
       title1: 'Discover the',
       title2: "Ocean's Magic",
-      subtitle: '세부 · 보홀 · 코타키나발루 · 발리 · 나트랑',
+      subtitle: '세부 · 보홀 · 코타키나발루 · 발리 · 나트랑 · 푸꾸옥 · 푸켓',
       subtitleHighlight: 'Parks Local Diving',
       subtitleEnd: '과 함께하는',
       subtitlePremium: '프리미엄 다이빙',
@@ -22,7 +22,7 @@ export const translations = {
       watchVideo: '투어 영상 보기',
       scroll: 'Scroll',
       stats: [
-        { label: '지점', value: '5', sub: '세계 곳곳', icon: '🌏' },
+        { label: '지점', value: '7', sub: '세계 곳곳', icon: '🌏' },
         { label: '리뷰', value: '1,000+', sub: '5점 만점', icon: '⭐' },
         { label: '가격', value: '-30%', sub: '최저가 보장', icon: '💰' },
         { label: '안전', value: '100%', sub: 'PADI 인증', icon: '🛡️' },
@@ -57,7 +57,7 @@ export const translations = {
         },
         {
           icon: '🌍',
-          title: '전세계 5개 지점',
+          title: '전세계 7개 지점',
           highlight: '다이빙 샵 운영',
           description: '',
           highlight2: '고객 만족도 1위, 재구매율 1위',
@@ -107,7 +107,7 @@ export const translations = {
     locations: {
       badge: 'PADI 5 Star 공식 리조트',
       title: 'Parks Local Diving',
-      subtitle: '전세계 5개 지점',
+      subtitle: '전세계 7개 지점',
       subtitleEnd: '다이빙 샵 운영',
       description1: '고객 만족도 1위, 재구매율 1위',
       description2: '운영하여 소중한 여행을 저희에게 맡겨주세요!!',
@@ -177,6 +177,32 @@ export const translations = {
             { icon: '🍽️', name: '식사 포함' },
             { icon: '📷', name: '수중 촬영' },
             { icon: '🤿', name: '장비 렌탈' },
+          ],
+        },
+        {
+          number: '6호점',
+          name: 'Phu Quoc',
+          nameKo: '푸꾸옥',
+          description: '안토이 군도 산호섬 보트 다이빙 (오픈 준비 중)',
+          features: ['혼똔 섬', '혼몽타이', '혼감기 섬'],
+          services: [
+            { icon: '🚤', name: '보트 다이빙', highlight: true },
+            { icon: '📷', name: '수중 촬영' },
+            { icon: '🤿', name: '장비 렌탈' },
+            { icon: '🗓️', name: '오픈 준비 중' },
+          ],
+        },
+        {
+          number: '7호점',
+          name: 'Phuket',
+          nameKo: '푸켓',
+          description: '안다만해 섬 다이빙 & 골프 콤보 거점 (오픈 준비 중)',
+          features: ['라차야이', '라차노이', '피피섬'],
+          services: [
+            { icon: '🚤', name: '안다만해 보트', highlight: true },
+            { icon: '⛳', name: '골프 콤보 연계' },
+            { icon: '🤿', name: '장비 렌탈' },
+            { icon: '🗓️', name: '오픈 준비 중' },
           ],
         },
       ],
@@ -475,7 +501,7 @@ export const translations = {
         { title: '특별 할인 제공', subtitle: '단체 예약 시 추가 할인' },
         { title: '만족도 보장', subtitle: '5점 만점 리뷰 인증' },
       ],
-      trustBadges: ['PADI 5 Star', '1,000+ 고객', '5개 지점', '최저가 보장'],
+      trustBadges: ['PADI 5 Star', '1,000+ 고객', '7개 지점', '최저가 보장'],
     },
     videoGallery: {
       badge: '실제 다이빙 영상',
@@ -573,6 +599,8 @@ export const translations = {
         '코타키나발루 - 3호점',
         '발리 (Bali) - 4호점',
         '나트랑 (Nha Trang) - 5호점',
+        '푸꾸옥 (Phu Quoc) - 6호점',
+        '푸켓 (Phuket) - 7호점',
       ],
       servicesTitle: '주요 서비스',
       servicesList: ['체험 다이빙', '펀 다이빙', 'PADI 자격증 과정', '단체 투어', '수중 촬영'],
@@ -639,6 +667,24 @@ export const translations = {
           '깜란 공항, 다이아몬드 베이, 아미아나 지역은 그룹별 왕복 추가요금 안내',
         ],
       },
+      'phu-quoc': {
+        title: '지점 특징 및 갤러리',
+        features: [
+          '푸꾸옥 남부 안토이 군도(혼똔·혼몽타이·혼감기 섬) 중심 보트 다이빙 준비 중',
+          '자격증 보유자(펀다이빙)와 비자격증 초보자(체험다이빙) 동승 구성 예정',
+          '현지 공식 다이빙샵 직계약 검증 완료 후 원화 고정가 공개 예정',
+          '사전 일정 및 단체 문의는 카카오톡 채널로 상시 접수 가능',
+        ],
+      },
+      phuket: {
+        title: '지점 특징 및 갤러리',
+        features: [
+          '안다만해 대표 포인트(라차야이·라차노이·피피섬) 보트 다이빙 준비 중',
+          '2027 하반기 다이빙×골프 원정대 2기 핵심 거점으로 연계 예정',
+          '펀다이빙과 체험다이빙 동승 및 푸켓 골프 콤보 동선 최적화 예정',
+          '현지 직계약 요금 확정 후 원화 고정가 및 온라인 예약 오픈 예정',
+        ],
+      },
     },
     branchPricing: {
       title: '투어 일정 및 옵션 별 가격',
@@ -684,6 +730,8 @@ export const translations = {
         { program: '펀다이빙 2회', balance: 0, priceKrw: 110000 },
         { program: '스노쿨링 호핑투어', balance: 0, priceKrw: 65000 },
       ],
+      'phu-quoc': [],
+      phuket: [],
     },
     branchTabs: {
       intro: {
@@ -732,7 +780,7 @@ export const translations = {
       badge: 'PADI 5 Star Diving Shop',
       title1: 'Discover the',
       title2: "Ocean's Magic",
-      subtitle: 'Cebu · Bohol · Kota Kinabalu · Bali · Nha Trang',
+      subtitle: 'Cebu · Bohol · Kota Kinabalu · Bali · Nha Trang · Phu Quoc · Phuket',
       subtitleHighlight: 'Parks Local Diving',
       subtitleEnd: ' - Your',
       subtitlePremium: 'Premium Diving',
@@ -741,7 +789,7 @@ export const translations = {
       watchVideo: 'Watch Tour Video',
       scroll: 'Scroll',
       stats: [
-        { label: 'Locations', value: '5', sub: 'Worldwide', icon: '🌏' },
+        { label: 'Locations', value: '7', sub: 'Worldwide', icon: '🌏' },
         { label: 'Reviews', value: '1,000+', sub: '5 Star Rating', icon: '⭐' },
         { label: 'Price', value: '-30%', sub: 'Best Price', icon: '💰' },
         { label: 'Safety', value: '100%', sub: 'PADI Certified', icon: '🛡️' },
@@ -776,7 +824,7 @@ export const translations = {
         },
         {
           icon: '🌍',
-          title: '5 Global Locations',
+          title: '7 Global Locations',
           highlight: 'Dive Shop Operations',
           description: '',
           highlight2: '#1 Customer Satisfaction, #1 Rebooking Rate',
@@ -826,7 +874,7 @@ export const translations = {
     locations: {
       badge: 'PADI 5 Star Official Resort',
       title: 'Parks Local Diving',
-      subtitle: '5 Global Locations',
+      subtitle: '7 Global Locations',
       subtitleEnd: ' Dive Shop Operations',
       description1: '#1 in customer satisfaction and rebooking rate',
       description2: 'Trust us with your precious vacation!!',
@@ -896,6 +944,32 @@ export const translations = {
             { icon: '🍽️', name: 'Meal Included' },
             { icon: '📷', name: 'Photo/Video' },
             { icon: '🤿', name: 'Equipment' },
+          ],
+        },
+        {
+          number: 'Branch 6',
+          name: 'Phu Quoc',
+          nameKo: 'Vietnam',
+          description: 'An Thoi islands coral reef boat diving (Coming soon)',
+          features: ['Hon Thom', 'Hon Mong Tay', 'Hon Gam Ghi'],
+          services: [
+            { icon: '🚤', name: 'Boat Diving', highlight: true },
+            { icon: '📷', name: 'Photo/Video' },
+            { icon: '🤿', name: 'Equipment' },
+            { icon: '🗓️', name: 'Coming Soon' },
+          ],
+        },
+        {
+          number: 'Branch 7',
+          name: 'Phuket',
+          nameKo: 'Thailand',
+          description: 'Andaman Sea diving & golf combo hub (Coming soon)',
+          features: ['Racha Yai', 'Racha Noi', 'Phi Phi Islands'],
+          services: [
+            { icon: '🚤', name: 'Andaman Boat', highlight: true },
+            { icon: '⛳', name: 'Golf Combo' },
+            { icon: '🤿', name: 'Equipment' },
+            { icon: '🗓️', name: 'Coming Soon' },
           ],
         },
       ],
@@ -1163,7 +1237,7 @@ export const translations = {
         { title: 'Special Discounts', subtitle: 'Extra discount for groups' },
         { title: 'Satisfaction Guaranteed', subtitle: '5 Star Verified Reviews' },
       ],
-      trustBadges: ['PADI 5 Star', '1,000+ Customers', '5 Locations', 'Best Price'],
+      trustBadges: ['PADI 5 Star', '1,000+ Customers', '7 Locations', 'Best Price'],
     },
     videoGallery: {
       badge: 'Real Diving Footage',
@@ -1261,6 +1335,8 @@ export const translations = {
         'Kota Kinabalu - Branch 3',
         'Bali - Branch 4',
         'Nha Trang - Branch 5',
+        'Phu Quoc - Branch 6',
+        'Phuket - Branch 7',
       ],
       servicesTitle: 'Our Services',
       servicesList: ['Discovery Diving', 'Fun Diving', 'PADI Certification', 'Group Tours', 'Underwater Photography'],
@@ -1327,6 +1403,24 @@ export const translations = {
           'Round-trip group transfer surcharge applies for Cam Ranh Airport, Diamond Bay, and Amiana areas',
         ],
       },
+      'phu-quoc': {
+        title: 'Branch Features & Gallery',
+        features: [
+          'Preparing boat diving across southern Phu Quoc An Thoi islands (Hon Thom, Hon Mong Tay, Hon Gam Ghi)',
+          'Designed for certified fun divers and beginners to join on the same boat schedule',
+          'Fixed KRW pricing and full inclusions to be announced upon local partner finalization',
+          'Advance inquiries available anytime via KakaoTalk',
+        ],
+      },
+      phuket: {
+        title: 'Branch Features & Gallery',
+        features: [
+          'Preparing Andaman Sea boat diving at Racha Yai, Racha Noi, and Phi Phi Islands',
+          'Planned hub for the 2nd Diving x Golf Expedition in H2 2027',
+          'Fun diving and discovery diving together on the same boat with golf combo options',
+          'Fixed KRW pricing and online booking to open once local contracts are finalized',
+        ],
+      },
     },
     branchPricing: {
       title: 'Tour Schedule & Pricing by Option',
@@ -1372,6 +1466,8 @@ export const translations = {
         { program: 'Fun Diving 2x', balance: 0, priceKrw: 110000 },
         { program: 'Snorkeling Hopping Tour', balance: 0, priceKrw: 65000 },
       ],
+      'phu-quoc': [],
+      phuket: [],
     },
     branchTabs: {
       intro: {
@@ -1420,7 +1516,7 @@ export const translations = {
       badge: 'PADI 5星潜水店',
       title1: 'Discover the',
       title2: "Ocean's Magic",
-      subtitle: '宿务 · 薄荷岛 · 亚庇 · 巴厘岛 · 芽庄',
+      subtitle: '宿务 · 薄荷岛 · 亚庇 · 巴厘岛 · 芽庄 · 富国岛 · 普吉岛',
       subtitleHighlight: 'Parks Local Diving',
       subtitleEnd: ' - 您的',
       subtitlePremium: '尊贵潜水',
@@ -1429,7 +1525,7 @@ export const translations = {
       watchVideo: '观看旅游视频',
       scroll: '滚动',
       stats: [
-        { label: '分店', value: '5', sub: '全球各地', icon: '🌏' },
+        { label: '分店', value: '7', sub: '全球各地', icon: '🌏' },
         { label: '评价', value: '1,000+', sub: '满分5星', icon: '⭐' },
         { label: '价格', value: '-30%', sub: '最低价保证', icon: '💰' },
         { label: '安全', value: '100%', sub: 'PADI认证', icon: '🛡️' },
@@ -1464,7 +1560,7 @@ export const translations = {
         },
         {
           icon: '🌍',
-          title: '全球5个分店',
+          title: '全球7个分店',
           highlight: '潜水店运营',
           description: '',
           highlight2: '客户满意度第一、复购率第一',
@@ -1514,7 +1610,7 @@ export const translations = {
     locations: {
       badge: 'PADI 5星官方度假村',
       title: 'Parks Local Diving',
-      subtitle: '全球5个分店',
+      subtitle: '全球7个分店',
       subtitleEnd: ' 潜水店运营',
       description1: '客户满意度第一、复购率第一',
       description2: '把您珍贵的假期交给我们吧！！',
@@ -1584,6 +1680,32 @@ export const translations = {
             { icon: '🍽️', name: '含餐食' },
             { icon: '📷', name: '摄影摄像' },
             { icon: '🤿', name: '装备租赁' },
+          ],
+        },
+        {
+          number: '6号店',
+          name: 'Phu Quoc',
+          nameKo: '富国岛',
+          description: '安泰群岛珊瑚岛船潜（筹备中）',
+          features: ['香岛', '指甲岛', '甘吉岛'],
+          services: [
+            { icon: '🚤', name: '船潜行程', highlight: true },
+            { icon: '📷', name: '摄影摄像' },
+            { icon: '🤿', name: '装备租赁' },
+            { icon: '🗓️', name: '筹备中' },
+          ],
+        },
+        {
+          number: '7号店',
+          name: 'Phuket',
+          nameKo: '普吉岛',
+          description: '安达曼海船潜与高尔夫组合据点（筹备中）',
+          features: ['皇帝岛', '小皇帝岛', '皮皮岛'],
+          services: [
+            { icon: '🚤', name: '安达曼海船潜', highlight: true },
+            { icon: '⛳', name: '高尔夫组合' },
+            { icon: '🤿', name: '装备租赁' },
+            { icon: '🗓️', name: '筹备中' },
           ],
         },
       ],
@@ -1851,7 +1973,7 @@ export const translations = {
         { title: '特别折扣', subtitle: '团体预订额外折扣' },
         { title: '满意保证', subtitle: '5星评价认证' },
       ],
-      trustBadges: ['PADI 5星', '1,000+客户', '5个分店', '最低价'],
+      trustBadges: ['PADI 5星', '1,000+客户', '7个分店', '最低价'],
     },
     videoGallery: {
       badge: '真实潜水视频',
@@ -1949,6 +2071,8 @@ export const translations = {
         '亚庇 - 3号店',
         '巴厘岛 - 4号店',
         '芽庄 - 5号店',
+        '富国岛 - 6号店',
+        '普吉岛 - 7号店',
       ],
       servicesTitle: '主要服务',
       servicesList: ['体验潜水', '休闲潜水', 'PADI认证课程', '团体旅游', '水下摄影'],
@@ -2015,6 +2139,24 @@ export const translations = {
           '金兰机场、钻石湾、阿米亚娜区域按团队收取往返接送附加费',
         ],
       },
+      'phu-quoc': {
+        title: '分店特点与相册',
+        features: [
+          '正在筹备富国岛南部安泰群岛（香岛、指甲岛、甘吉岛）船潜项目',
+          '支持持证休闲潜水与无证体验潜水同船参与',
+          '当地合作潜店直签完成后将公布韩元固定价格与完整包含项',
+          '可通过 KakaoTalk 随时咨询开店日程与团体安排',
+        ],
+      },
+      phuket: {
+        title: '分店特点与相册',
+        features: [
+          '正在筹备皇帝岛、小皇帝岛、皮皮岛等安达曼海代表潜点船潜',
+          '计划作为 2027 下半年潜水×高尔夫第2期远征队核心据点',
+          '支持休闲潜水与体验潜水同船，并衔接普吉岛高尔夫组合行程',
+          '当地直签价格确认后将开放韩元固定价与在线预订',
+        ],
+      },
     },
     branchPricing: {
       title: '行程安排与各选项价格',
@@ -2060,6 +2202,8 @@ export const translations = {
         { program: '休闲潜水 2次', balance: 0, priceKrw: 110000 },
         { program: '浮潜跳岛游', balance: 0, priceKrw: 65000 },
       ],
+      'phu-quoc': [],
+      phuket: [],
     },
     branchTabs: {
       intro: {
