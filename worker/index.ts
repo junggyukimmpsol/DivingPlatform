@@ -2562,6 +2562,180 @@ const handlePhotoDownload = async (request: Request, env: Env, jobId: string) =>
   })
 }
 
+const ensureExpeditionInquiriesTable = async (env: Env) => {
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS expedition_inquiries (
+        id TEXT PRIMARY KEY,
+        expedition_id TEXT NOT NULL,
+        expedition_title TEXT NOT NULL,
+        user_id TEXT,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        customer_email TEXT,
+        guests INTEGER NOT NULL DEFAULT 1,
+        diving_level TEXT,
+        golf_level TEXT,
+        preferred_window TEXT,
+        memo TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+}
+
+const handleExpeditionSummary = async (_request: Request, env: Env) => {
+  if (!env.DB) return json({ ok: true, counts: {} })
+  try {
+    await ensureExpeditionInquiriesTable(env)
+    const rows = await env
+      .DB.prepare(
+        `SELECT expedition_id, COUNT(*) AS inquiry_count, COALESCE(SUM(guests), 0) AS guest_count
+         FROM expedition_inquiries
+         WHERE status != 'cancelled'
+         GROUP BY expedition_id`,
+      )
+      .all<{ expedition_id: string; inquiry_count: number; guest_count: number }>()
+
+    const counts: Record<string, { inquiries: number; guests: number }> = {}
+    for (const row of rows.results || []) {
+      counts[row.expedition_id] = {
+        inquiries: Number(row.inquiry_count || 0),
+        guests: Number(row.guest_count || 0),
+      }
+    }
+    return json({ ok: true, counts })
+  } catch (caught) {
+    console.error('Expedition summary failed', caught)
+    return json({ ok: true, counts: {} })
+  }
+}
+
+const handleExpeditionInquiry = async (request: Request, env: Env) => {
+  if (!env.DB) {
+    return json({ error: 'Cloudflare D1 데이터베이스 설정이 필요합니다.' }, { status: 503 })
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    expeditionId?: string
+    expeditionTitle?: string
+    customerName?: string
+    customerPhone?: string
+    customerEmail?: string
+    guests?: number
+    divingLevel?: string
+    golfLevel?: string
+    preferredWindow?: string
+    memo?: string
+  }
+
+  const expeditionId = String(body.expeditionId || '').trim()
+  const expeditionTitle = String(body.expeditionTitle || expeditionId).trim()
+  const customerName = String(body.customerName || '').trim()
+  const customerPhone = String(body.customerPhone || '').trim()
+  const customerEmail = String(body.customerEmail || '').trim().toLowerCase()
+  const guests = Number(body.guests || 1)
+  const divingLevel = String(body.divingLevel || 'none').trim()
+  const golfLevel = String(body.golfLevel || 'beginner').trim()
+  const preferredWindow = String(body.preferredWindow || '').trim()
+  const memo = String(body.memo || '').trim()
+
+  if (!expeditionId || !customerName || !customerPhone) {
+    return json({ error: '이름과 연락처를 입력해 주세요.' }, { status: 400 })
+  }
+  if (!Number.isInteger(guests) || guests < 1 || guests > 10) {
+    return json({ error: '참여 희망 인원은 1명에서 10명 사이로 입력해 주세요.' }, { status: 400 })
+  }
+
+  await ensureExpeditionInquiriesTable(env)
+
+  const userId = env.AUTH_SECRET ? await getCurrentUserId(request, env) : null
+  const inquiryId = crypto.randomUUID()
+
+  await env
+    .DB.prepare(
+      `INSERT INTO expedition_inquiries (
+        id,
+        expedition_id,
+        expedition_title,
+        user_id,
+        customer_name,
+        customer_phone,
+        customer_email,
+        guests,
+        diving_level,
+        golf_level,
+        preferred_window,
+        memo,
+        status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+    )
+    .bind(
+      inquiryId,
+      expeditionId,
+      expeditionTitle,
+      userId || null,
+      customerName,
+      customerPhone,
+      customerEmail || null,
+      guests,
+      divingLevel,
+      golfLevel,
+      preferredWindow || null,
+      memo || null,
+    )
+    .run()
+
+  let notificationSent = false
+  if (env.RESEND_API_KEY && env.EMAIL_FROM) {
+    try {
+      const adminEmail = env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${env.RESEND_API_KEY}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: env.EMAIL_FROM,
+          to: [adminEmail],
+          subject: `[원정대 사전신청] ${customerName}님 (${guests}명) - ${expeditionTitle}`,
+          html: `
+            <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
+              <h2>다이빙+골프 원정대 사전 신청이 접수되었습니다</h2>
+              <p><strong>원정대:</strong> ${escapeHtml(expeditionTitle)}</p>
+              <ul>
+                <li><strong>신청자:</strong> ${escapeHtml(customerName)}</li>
+                <li><strong>연락처:</strong> ${escapeHtml(customerPhone)}</li>
+                <li><strong>이메일:</strong> ${escapeHtml(customerEmail || '미입력')}</li>
+                <li><strong>희망 인원:</strong> ${guests}명</li>
+                <li><strong>다이빙 레벨:</strong> ${escapeHtml(divingLevel)}</li>
+                <li><strong>골프 수준:</strong> ${escapeHtml(golfLevel)}</li>
+                <li><strong>선호 시기:</strong> ${escapeHtml(preferredWindow || '미입력')}</li>
+                <li><strong>메모:</strong> ${escapeHtml(memo || '없음')}</li>
+              </ul>
+            </div>
+          `,
+        }),
+      })
+      notificationSent = response.ok
+    } catch (caught) {
+      console.error('Expedition inquiry admin notification failed', caught)
+    }
+  }
+
+  return json(
+    {
+      ok: true,
+      inquiryId,
+      notificationSent,
+      message: '사전 알림 및 얼리버드 신청이 접수되었습니다. 확정 일정과 견적을 가장 먼저 안내해 드릴게요!',
+    },
+    { status: 201 },
+  )
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
     try {
@@ -2569,6 +2743,13 @@ export default {
 
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204 })
+      }
+
+      if (url.pathname === '/api/expeditions/summary' && request.method === 'GET') {
+        return handleExpeditionSummary(request, env)
+      }
+      if (url.pathname === '/api/expeditions/inquiries' && request.method === 'POST') {
+        return handleExpeditionInquiry(request, env)
       }
 
       if (url.pathname === '/api/auth/register' && request.method === 'POST') {

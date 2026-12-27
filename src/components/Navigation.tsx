@@ -27,6 +27,7 @@ const Navigation: React.FC = () => {
   }, [pathname])
 
   const currentBranch = DIVING_LOCATIONS.find(loc => loc.path === pathname)
+  const isExpeditionOrGolf = pathname.startsWith('/expeditions') || pathname.startsWith('/golf')
   const activeTab = searchParams.get('tab') || 'intro'
   const isHome = pathname === '/'
 
@@ -39,7 +40,7 @@ const Navigation: React.FC = () => {
   return (
     <>
       <nav
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled || currentBranch || isMenuOpen
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled || currentBranch || isExpeditionOrGolf || isMenuOpen
           ? 'bg-ocean-dark/95 backdrop-blur-xl border-b border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.3)]'
           : 'bg-transparent border-b border-transparent'
           }`}
@@ -60,7 +61,7 @@ const Navigation: React.FC = () => {
                     빡스로컬다이빙
                   </span>
                   <span className="hidden text-[11px] font-bold text-parks-gold sm:block">
-                    Parks Local Diving
+                    Parks Local Diving × Golf
                   </span>
                 </div>
               </Link>
@@ -74,7 +75,7 @@ const Navigation: React.FC = () => {
                     <Link
                       key={loc.id}
                       to={loc.path}
-                      className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-bold transition-all ${pathname === loc.path
+                      className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-sm font-bold transition-all ${pathname === loc.path
                         ? 'bg-parks-gold text-ocean-dark shadow-md'
                         : 'text-slate-400 hover:text-white hover:bg-white/5'
                         }`}
@@ -83,6 +84,25 @@ const Navigation: React.FC = () => {
                     </Link>
                   )
                 })}
+                <div className="w-px h-5 bg-white/15 mx-1" />
+                <Link
+                  to="/expeditions"
+                  className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-sm font-black transition-all ${pathname.startsWith('/expeditions')
+                    ? 'bg-parks-gold text-ocean-dark shadow-md'
+                    : 'text-parks-gold hover:bg-parks-gold/15'
+                    }`}
+                >
+                  2027 원정대
+                </Link>
+                <Link
+                  to="/golf"
+                  className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-sm font-bold transition-all ${pathname.startsWith('/golf')
+                    ? 'bg-emerald-400 text-ocean-dark shadow-md'
+                    : 'text-emerald-300 hover:bg-emerald-400/15'
+                    }`}
+                >
+                  골프 콤보
+                </Link>
               </div>
             </div>
 
@@ -207,7 +227,21 @@ const Navigation: React.FC = () => {
             })}
           </div>
 
-          <div className="mt-8 pt-8 border-t border-white/10 space-y-4">
+          <div className="mt-8 pt-8 border-t border-white/10 space-y-3">
+            <Link
+              to="/expeditions"
+              className="flex items-center justify-between p-4 text-[#053047] font-black bg-parks-gold rounded-xl"
+            >
+              <span>2027 다이빙×골프 원정대</span>
+              <span className="text-xs">NEW →</span>
+            </Link>
+            <Link
+              to="/golf"
+              className="flex items-center justify-between p-4 text-emerald-300 font-bold bg-emerald-500/10 rounded-xl border border-emerald-400/30"
+            >
+              <span>동남아 골프 콤보 거점</span>
+              <span className="text-xs">→</span>
+            </Link>
             <Link
               to="/"
               className="flex items-center gap-3 p-4 text-white font-bold bg-white/5 rounded-xl border border-white/5"

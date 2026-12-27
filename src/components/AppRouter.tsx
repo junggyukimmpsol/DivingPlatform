@@ -9,6 +9,8 @@ import VerifyEmailPage from '../pages/VerifyEmailPage'
 import PhotoEnhancePage from '../pages/PhotoEnhancePage'
 import PhotoCouponPage from '../pages/PhotoCouponPage'
 import TermsPage from '../pages/TermsPage'
+import ExpeditionsPage from '../pages/ExpeditionsPage'
+import GolfPage from '../pages/GolfPage'
 
 const AppRouter: React.FC = () => {
   return (
@@ -21,6 +23,12 @@ const AppRouter: React.FC = () => {
       <Route path="/photo-enhance" element={<PhotoEnhancePage />} />
       <Route path="/photo-coupon" element={<PhotoCouponPage />} />
       <Route path="/terms" element={<TermsPage />} />
+
+      {/* Diving + Golf Expeditions & Combo */}
+      <Route path="/expeditions" element={<ExpeditionsPage />} />
+      <Route path="/expeditions/:slug" element={<ExpeditionsPage />} />
+      <Route path="/golf" element={<GolfPage />} />
+      <Route path="/golf/:country/:city" element={<GolfPage />} />
 
       {/* Philippines */}
       <Route path="/philippines/cebu" element={<BranchPage />} />
