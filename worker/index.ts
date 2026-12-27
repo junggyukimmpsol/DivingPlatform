@@ -2736,6 +2736,605 @@ const handleExpeditionInquiry = async (request: Request, env: Env) => {
   )
 }
 
+type DiveLogRow = {
+  id: string
+  user_id: string
+  dive_number: number | null
+  branch_id: string
+  dive_site: string
+  dive_date: string
+  max_depth_m: number | null
+  dive_time_min: number | null
+  visibility_m: number | null
+  water_temp_c: number | null
+  suit_type: string | null
+  weight_kg: number | null
+  tank_type: string | null
+  buddy_or_guide: string | null
+  marine_life: string | null
+  notes: string | null
+  created_at: string
+  updated_at: string
+}
+
+type CommunityPostRow = {
+  id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  branch_id: string
+  category: string
+  title: string
+  content: string
+  travel_date: string | null
+  visibility_m: number | null
+  water_temp_c: number | null
+  like_count: number
+  comment_count: number
+  created_at: string
+}
+
+type CommunityCommentRow = {
+  id: string
+  post_id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  content: string
+  created_at: string
+}
+
+const VALID_SCUBA_BRANCHES = new Set([
+  'cebu',
+  'bohol',
+  'kota-kinabalu',
+  'bali',
+  'nha-trang',
+  'phu-quoc',
+  'phuket',
+])
+
+const VALID_COMMUNITY_CATEGORIES = new Set(['buddy', 'condition', 'review', 'qna'])
+
+const parseOptionalNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
+const ensureScubaPlatformTables = async (env: Env) => {
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_logs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        dive_number INTEGER,
+        branch_id TEXT NOT NULL,
+        dive_site TEXT NOT NULL,
+        dive_date TEXT NOT NULL,
+        max_depth_m REAL,
+        dive_time_min INTEGER,
+        visibility_m REAL,
+        water_temp_c REAL,
+        suit_type TEXT,
+        weight_kg REAL,
+        tank_type TEXT,
+        buddy_or_guide TEXT,
+        marine_life TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS community_posts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        branch_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        travel_date TEXT,
+        visibility_m REAL,
+        water_temp_c REAL,
+        like_count INTEGER NOT NULL DEFAULT 0,
+        comment_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS community_comments (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS community_post_likes (
+        post_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (post_id, user_id)
+      )`,
+    )
+    .run()
+}
+
+const mapDiveLog = (row: DiveLogRow) => ({
+  id: row.id,
+  diveNumber: row.dive_number,
+  branchId: row.branch_id,
+  diveSite: row.dive_site,
+  diveDate: row.dive_date,
+  maxDepthM: row.max_depth_m,
+  diveTimeMin: row.dive_time_min,
+  visibilityM: row.visibility_m,
+  waterTempC: row.water_temp_c,
+  suitType: row.suit_type || '',
+  weightKg: row.weight_kg,
+  tankType: row.tank_type || '',
+  buddyOrGuide: row.buddy_or_guide || '',
+  marineLife: row.marine_life || '',
+  notes: row.notes || '',
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+})
+
+const loadUserLogbook = async (env: Env, userId: string) => {
+  const result = await env
+    .DB!.prepare(
+      `SELECT * FROM dive_logs
+       WHERE user_id = ?
+       ORDER BY dive_date DESC, created_at DESC`,
+    )
+    .bind(userId)
+    .all<DiveLogRow>()
+
+  const rows = result.results || []
+  const logs = rows.map(mapDiveLog)
+  const branches = new Set(rows.map((r) => r.branch_id).filter((id) => VALID_SCUBA_BRANCHES.has(id)))
+  const stats = {
+    totalDives: rows.length,
+    maxDepthM: rows.reduce((max, r) => Math.max(max, Number(r.max_depth_m || 0)), 0),
+    totalTimeMin: rows.reduce((sum, r) => sum + Number(r.dive_time_min || 0), 0),
+    visitedBranches: branches.size,
+  }
+  return { logs, stats }
+}
+
+const handleLogbookList = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureScubaPlatformTables(env)
+  const payload = await loadUserLogbook(env, userId)
+  return json({ ok: true, ...payload })
+}
+
+const handleLogbookCreate = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const branchId = String(body.branchId || 'other').trim()
+  const diveSite = String(body.diveSite || '').trim()
+  const diveDate = String(body.diveDate || '').trim()
+
+  if (!diveSite || !/^\d{4}-\d{2}-\d{2}$/.test(diveDate)) {
+    return json({ error: '다이빙 포인트명과 날짜(YYYY-MM-DD)를 입력해 주세요.' }, { status: 400 })
+  }
+  const normalizedBranch = VALID_SCUBA_BRANCHES.has(branchId) ? branchId : 'other'
+
+  await ensureScubaPlatformTables(env)
+  const id = crypto.randomUUID()
+  await env
+    .DB!.prepare(
+      `INSERT INTO dive_logs (
+        id, user_id, dive_number, branch_id, dive_site, dive_date,
+        max_depth_m, dive_time_min, visibility_m, water_temp_c,
+        suit_type, weight_kg, tank_type, buddy_or_guide, marine_life, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      userId,
+      parseOptionalNumber(body.diveNumber),
+      normalizedBranch,
+      diveSite.slice(0, 120),
+      diveDate,
+      parseOptionalNumber(body.maxDepthM),
+      parseOptionalNumber(body.diveTimeMin),
+      parseOptionalNumber(body.visibilityM),
+      parseOptionalNumber(body.waterTempC),
+      String(body.suitType || '').trim().slice(0, 60) || null,
+      parseOptionalNumber(body.weightKg),
+      String(body.tankType || '').trim().slice(0, 60) || null,
+      String(body.buddyOrGuide || '').trim().slice(0, 80) || null,
+      String(body.marineLife || '').trim().slice(0, 160) || null,
+      String(body.notes || '').trim().slice(0, 1500) || null,
+    )
+    .run()
+
+  const payload = await loadUserLogbook(env, userId)
+  return json({ ok: true, id, ...payload }, { status: 201 })
+}
+
+const handleLogbookUpdate = async (request: Request, env: Env, logId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const branchId = String(body.branchId || 'other').trim()
+  const diveSite = String(body.diveSite || '').trim()
+  const diveDate = String(body.diveDate || '').trim()
+
+  if (!diveSite || !/^\d{4}-\d{2}-\d{2}$/.test(diveDate)) {
+    return json({ error: '다이빙 포인트명과 날짜(YYYY-MM-DD)를 입력해 주세요.' }, { status: 400 })
+  }
+  const normalizedBranch = VALID_SCUBA_BRANCHES.has(branchId) ? branchId : 'other'
+
+  await ensureScubaPlatformTables(env)
+  const result = await env
+    .DB!.prepare(
+      `UPDATE dive_logs
+       SET dive_number = ?, branch_id = ?, dive_site = ?, dive_date = ?,
+           max_depth_m = ?, dive_time_min = ?, visibility_m = ?, water_temp_c = ?,
+           suit_type = ?, weight_kg = ?, tank_type = ?, buddy_or_guide = ?,
+           marine_life = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND user_id = ?`,
+    )
+    .bind(
+      parseOptionalNumber(body.diveNumber),
+      normalizedBranch,
+      diveSite.slice(0, 120),
+      diveDate,
+      parseOptionalNumber(body.maxDepthM),
+      parseOptionalNumber(body.diveTimeMin),
+      parseOptionalNumber(body.visibilityM),
+      parseOptionalNumber(body.waterTempC),
+      String(body.suitType || '').trim().slice(0, 60) || null,
+      parseOptionalNumber(body.weightKg),
+      String(body.tankType || '').trim().slice(0, 60) || null,
+      String(body.buddyOrGuide || '').trim().slice(0, 80) || null,
+      String(body.marineLife || '').trim().slice(0, 160) || null,
+      String(body.notes || '').trim().slice(0, 1500) || null,
+      logId,
+      userId,
+    )
+    .run()
+
+  if (getD1Changes(result) === 0) {
+    return json({ error: '수정할 다이빙 로그를 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  const payload = await loadUserLogbook(env, userId)
+  return json({ ok: true, ...payload })
+}
+
+const handleLogbookDelete = async (request: Request, env: Env, logId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureScubaPlatformTables(env)
+  const result = await env
+    .DB!.prepare('DELETE FROM dive_logs WHERE id = ? AND user_id = ?')
+    .bind(logId, userId)
+    .run()
+
+  if (getD1Changes(result) === 0) {
+    return json({ error: '삭제할 다이빙 로그를 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  const payload = await loadUserLogbook(env, userId)
+  return json({ ok: true, ...payload })
+}
+
+const getAuthorBadge = async (env: Env, userId: string) => {
+  const user = await env.DB!.prepare('SELECT name FROM users WHERE id = ?').bind(userId).first<{ name: string }>()
+  const profile = await env
+    .DB!.prepare('SELECT certification_agency, certification_level FROM diver_profiles WHERE user_id = ?')
+    .bind(userId)
+    .first<{ certification_agency: string | null; certification_level: string | null }>()
+
+  const authorName = user?.name || '다이버'
+  const authorCert = [profile?.certification_agency, profile?.certification_level]
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+  return { authorName, authorCert: authorCert || null }
+}
+
+const handleCommunityListPosts = async (request: Request, env: Env) => {
+  if (!env.DB) return json({ ok: true, posts: [], branchCounts: {} })
+  await ensureScubaPlatformTables(env)
+
+  const url = new URL(request.url)
+  const branch = url.searchParams.get('branch') || ''
+  const category = url.searchParams.get('category') || ''
+  const userId = env.AUTH_SECRET ? await getCurrentUserId(request, env) : null
+
+  const conditions: string[] = []
+  const bindings: unknown[] = []
+
+  if (branch && VALID_SCUBA_BRANCHES.has(branch)) {
+    conditions.push('branch_id = ?')
+    bindings.push(branch)
+  }
+  if (category && VALID_COMMUNITY_CATEGORIES.has(category)) {
+    conditions.push('category = ?')
+    bindings.push(category)
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+  const postsRes = await env
+    .DB.prepare(`SELECT * FROM community_posts ${whereClause} ORDER BY created_at DESC LIMIT 60`)
+    .bind(...bindings)
+    .all<CommunityPostRow>()
+
+  const countRes = await env
+    .DB.prepare('SELECT branch_id, COUNT(*) AS cnt FROM community_posts GROUP BY branch_id')
+    .all<{ branch_id: string; cnt: number }>()
+
+  const branchCounts: Record<string, number> = {}
+  for (const row of countRes.results || []) {
+    branchCounts[row.branch_id] = Number(row.cnt || 0)
+  }
+
+  const likedPostIds = new Set<string>()
+  if (userId) {
+    const likesRes = await env
+      .DB.prepare('SELECT post_id FROM community_post_likes WHERE user_id = ?')
+      .bind(userId)
+      .all<{ post_id: string }>()
+    for (const row of likesRes.results || []) {
+      likedPostIds.add(row.post_id)
+    }
+  }
+
+  const posts = (postsRes.results || []).map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    branchId: row.branch_id,
+    category: row.category,
+    title: row.title,
+    content: row.content,
+    travelDate: row.travel_date || '',
+    visibilityM: row.visibility_m,
+    waterTempC: row.water_temp_c,
+    likeCount: Number(row.like_count || 0),
+    commentCount: Number(row.comment_count || 0),
+    likedByMe: likedPostIds.has(row.id),
+    isMine: Boolean(userId && row.user_id === userId),
+    createdAt: row.created_at,
+  }))
+
+  return json({ ok: true, posts, branchCounts })
+}
+
+const handleCommunityCreatePost = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const branchId = String(body.branchId || '').trim()
+  const category = String(body.category || 'qna').trim()
+  const title = String(body.title || '').trim()
+  const content = String(body.content || '').trim()
+  const travelDate = String(body.travelDate || '').trim()
+
+  if (!VALID_SCUBA_BRANCHES.has(branchId)) {
+    return json({ error: '유효한 다이빙 지점을 선택해 주세요.' }, { status: 400 })
+  }
+  if (!VALID_COMMUNITY_CATEGORIES.has(category)) {
+    return json({ error: '유효한 말머리를 선택해 주세요.' }, { status: 400 })
+  }
+  if (!title || !content) {
+    return json({ error: '제목과 내용을 입력해 주세요.' }, { status: 400 })
+  }
+
+  await ensureScubaPlatformTables(env)
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO community_posts (
+        id, user_id, author_name, author_cert, branch_id, category,
+        title, content, travel_date, visibility_m, water_temp_c
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      userId,
+      authorName,
+      authorCert,
+      branchId,
+      category,
+      title.slice(0, 140),
+      content.slice(0, 3000),
+      /^\d{4}-\d{2}-\d{2}$/.test(travelDate) ? travelDate : null,
+      parseOptionalNumber(body.visibilityM),
+      parseOptionalNumber(body.waterTempC),
+    )
+    .run()
+
+  return json({ ok: true, id }, { status: 201 })
+}
+
+const handleCommunityDeletePost = async (request: Request, env: Env, postId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureScubaPlatformTables(env)
+  const result = await env
+    .DB!.prepare('DELETE FROM community_posts WHERE id = ? AND user_id = ?')
+    .bind(postId, userId)
+    .run()
+
+  if (getD1Changes(result) === 0) {
+    return json({ error: '삭제할 게시글을 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  await env.DB!.prepare('DELETE FROM community_comments WHERE post_id = ?').bind(postId).run()
+  await env.DB!.prepare('DELETE FROM community_post_likes WHERE post_id = ?').bind(postId).run()
+  return json({ ok: true })
+}
+
+const handleCommunityListComments = async (request: Request, env: Env, postId: string) => {
+  if (!env.DB) return json({ ok: true, comments: [] })
+  await ensureScubaPlatformTables(env)
+  const userId = env.AUTH_SECRET ? await getCurrentUserId(request, env) : null
+
+  const res = await env
+    .DB.prepare('SELECT * FROM community_comments WHERE post_id = ? ORDER BY created_at ASC')
+    .bind(postId)
+    .all<CommunityCommentRow>()
+
+  const comments = (res.results || []).map((row) => ({
+    id: row.id,
+    postId: row.post_id,
+    userId: row.user_id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    content: row.content,
+    isMine: Boolean(userId && row.user_id === userId),
+    createdAt: row.created_at,
+  }))
+  return json({ ok: true, comments })
+}
+
+const handleCommunityCreateComment = async (request: Request, env: Env, postId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as { content?: string }
+  const content = String(body.content || '').trim()
+  if (!content) return json({ error: '댓글 내용을 입력해 주세요.' }, { status: 400 })
+
+  await ensureScubaPlatformTables(env)
+  const exists = await env
+    .DB!.prepare('SELECT id, comment_count FROM community_posts WHERE id = ?')
+    .bind(postId)
+    .first<{ id: string; comment_count: number }>()
+  if (!exists) return json({ error: '게시글을 찾을 수 없습니다.' }, { status: 404 })
+
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+  const nowIso = new Date().toISOString()
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO community_comments (id, post_id, user_id, author_name, author_cert, content)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, postId, userId, authorName, authorCert, content.slice(0, 1000))
+    .run()
+
+  await env
+    .DB!.prepare('UPDATE community_posts SET comment_count = comment_count + 1 WHERE id = ?')
+    .bind(postId)
+    .run()
+
+  return json(
+    {
+      ok: true,
+      commentCount: Number(exists.comment_count || 0) + 1,
+      comment: {
+        id,
+        postId,
+        userId,
+        authorName,
+        authorCert: authorCert || '',
+        content: content.slice(0, 1000),
+        isMine: true,
+        createdAt: nowIso,
+      },
+    },
+    { status: 201 },
+  )
+}
+
+const handleCommunityToggleLike = async (request: Request, env: Env, postId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureScubaPlatformTables(env)
+  const exists = await env
+    .DB!.prepare('SELECT id FROM community_posts WHERE id = ?')
+    .bind(postId)
+    .first<{ id: string }>()
+  if (!exists) return json({ error: '게시글을 찾을 수 없습니다.' }, { status: 404 })
+
+  const alreadyLiked = await env
+    .DB!.prepare('SELECT post_id FROM community_post_likes WHERE post_id = ? AND user_id = ?')
+    .bind(postId, userId)
+    .first<{ post_id: string }>()
+
+  let liked = false
+  if (alreadyLiked) {
+    await env
+      .DB!.prepare('DELETE FROM community_post_likes WHERE post_id = ? AND user_id = ?')
+      .bind(postId, userId)
+      .run()
+    await env
+      .DB!.prepare('UPDATE community_posts SET like_count = MAX(0, like_count - 1) WHERE id = ?')
+      .bind(postId)
+      .run()
+    liked = false
+  } else {
+    await env
+      .DB!.prepare('INSERT INTO community_post_likes (post_id, user_id) VALUES (?, ?)')
+      .bind(postId, userId)
+      .run()
+    await env
+      .DB!.prepare('UPDATE community_posts SET like_count = like_count + 1 WHERE id = ?')
+      .bind(postId)
+      .run()
+    liked = true
+  }
+
+  const updated = await env
+    .DB!.prepare('SELECT like_count FROM community_posts WHERE id = ?')
+    .bind(postId)
+    .first<{ like_count: number }>()
+
+  return json({ ok: true, liked, likeCount: Number(updated?.like_count || 0) })
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
     try {
@@ -2743,6 +3342,40 @@ export default {
 
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204 })
+      }
+
+      if (url.pathname === '/api/logbook' && request.method === 'GET') {
+        return handleLogbookList(request, env)
+      }
+      if (url.pathname === '/api/logbook' && request.method === 'POST') {
+        return handleLogbookCreate(request, env)
+      }
+      const logbookMatch = url.pathname.match(/^\/api\/logbook\/([^/]+)$/)
+      if (logbookMatch) {
+        const logId = decodeURIComponent(logbookMatch[1])
+        if (request.method === 'PUT') return handleLogbookUpdate(request, env, logId)
+        if (request.method === 'DELETE') return handleLogbookDelete(request, env, logId)
+      }
+
+      if (url.pathname === '/api/community/posts' && request.method === 'GET') {
+        return handleCommunityListPosts(request, env)
+      }
+      if (url.pathname === '/api/community/posts' && request.method === 'POST') {
+        return handleCommunityCreatePost(request, env)
+      }
+      const communityPostMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)$/)
+      if (communityPostMatch && request.method === 'DELETE') {
+        return handleCommunityDeletePost(request, env, decodeURIComponent(communityPostMatch[1]))
+      }
+      const communityCommentsMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)\/comments$/)
+      if (communityCommentsMatch) {
+        const postId = decodeURIComponent(communityCommentsMatch[1])
+        if (request.method === 'GET') return handleCommunityListComments(request, env, postId)
+        if (request.method === 'POST') return handleCommunityCreateComment(request, env, postId)
+      }
+      const communityLikeMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)\/like$/)
+      if (communityLikeMatch && request.method === 'POST') {
+        return handleCommunityToggleLike(request, env, decodeURIComponent(communityLikeMatch[1]))
       }
 
       if (url.pathname === '/api/expeditions/summary' && request.method === 'GET') {
