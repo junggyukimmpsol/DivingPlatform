@@ -3335,6 +3335,693 @@ const handleCommunityToggleLike = async (request: Request, env: Env, postId: str
   return json({ ok: true, liked, likeCount: Number(updated?.like_count || 0) })
 }
 
+const MAX_DIVE_MAP_IMAGE_BYTES = 4 * 1024 * 1024
+
+const VALID_WORLD_MAP_SPOTS = new Set([
+  'cebu',
+  'bohol',
+  'kota-kinabalu',
+  'bali',
+  'nha-trang',
+  'phu-quoc',
+  'phuket',
+  'okinawa',
+  'palau',
+  'saipan',
+  'maldives',
+  'dahab',
+])
+
+const VALID_CURRENT_LEVELS = new Set(['calm', 'moderate', 'strong'])
+
+const MARINE_DEX_KEYWORDS: Array<{ id: string; keywords: string[] }> = [
+  { id: 'green-turtle', keywords: ['거북', '바다거북', '푸른바다거북', 'turtle'] },
+  { id: 'hawksbill-turtle', keywords: ['매부리', 'hawksbill'] },
+  { id: 'whale-shark', keywords: ['고래상어', 'whale shark'] },
+  { id: 'manta-ray', keywords: ['만타', '만타레이', 'manta'] },
+  { id: 'mola-mola', keywords: ['몰라몰라', '개복치', 'mola'] },
+  { id: 'thresher-shark', keywords: ['환도상어', 'thresher'] },
+  { id: 'eagle-ray', keywords: ['이글레이', '독수리가오리', 'eagle ray'] },
+  { id: 'sardine-run', keywords: ['정어리', '정어리떼', 'sardine'] },
+  { id: 'jackfish-school', keywords: ['잭피쉬', '잭피시', 'jackfish', 'trevally'] },
+  { id: 'barracuda', keywords: ['바라쿠다', 'barracuda'] },
+  { id: 'napoleon-wrasse', keywords: ['나폴레옹', 'napoleon'] },
+  { id: 'bumphead-parrotfish', keywords: ['범프헤드', '패럿피쉬', 'bumphead'] },
+  { id: 'clownfish', keywords: ['니모', '흰동가리', '아네모네', 'clownfish', 'nemo'] },
+  { id: 'nudibranch', keywords: ['누디', '누디브랜치', '갯민숭달팽이', 'nudibranch'] },
+  { id: 'pygmy-seahorse', keywords: ['피그미', '해마', 'seahorse', 'pygmy'] },
+  { id: 'mandarinfish', keywords: ['만다린', 'mandarin'] },
+  { id: 'lionfish', keywords: ['라이언피쉬', '라이언피시', '쏠배감펭', 'lionfish'] },
+  { id: 'moray-eel', keywords: ['곰치', '모레이', 'moray'] },
+  { id: 'frogfish', keywords: ['프로그피쉬', '프로그피시', '씬벵이', 'frogfish'] },
+  { id: 'cuttlefish', keywords: ['갑오징어', '오징어', 'cuttlefish'] },
+  { id: 'octopus', keywords: ['문어', 'octopus'] },
+  { id: 'boxfish', keywords: ['박스피쉬', '거북복', '복어', 'boxfish'] },
+  { id: 'garden-eel', keywords: ['가든일', '정원장어', 'garden eel'] },
+  { id: 'ribbon-eel', keywords: ['리본일', 'ribbon eel'] },
+]
+
+const VALID_MARINE_SPECIES_IDS = new Set(MARINE_DEX_KEYWORDS.map((item) => item.id))
+
+type DiveMapPhotoRow = {
+  id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  spot_id: string
+  dive_date: string
+  caption: string
+  visibility_m: number | null
+  water_temp_c: number | null
+  marine_life: string | null
+  image_key: string
+  mime_type: string
+  like_count: number
+  comment_count: number
+  created_at: string
+}
+
+type DiveMapCommentRow = {
+  id: string
+  photo_id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  content: string
+  created_at: string
+}
+
+type DiveConditionRow = {
+  id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  spot_id: string
+  report_date: string
+  visibility_m: number
+  water_temp_c: number
+  current_level: string
+  note: string | null
+  created_at: string
+}
+
+const ensureWorldMapAndDexTables = async (env: Env) => {
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_map_photos (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        spot_id TEXT NOT NULL,
+        dive_date TEXT NOT NULL,
+        caption TEXT NOT NULL,
+        visibility_m REAL,
+        water_temp_c REAL,
+        marine_life TEXT,
+        image_key TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+        like_count INTEGER NOT NULL DEFAULT 0,
+        comment_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_map_photo_comments (
+        id TEXT PRIMARY KEY,
+        photo_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_map_photo_likes (
+        photo_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (photo_id, user_id)
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_condition_reports (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        spot_id TEXT NOT NULL,
+        report_date TEXT NOT NULL,
+        visibility_m REAL NOT NULL,
+        water_temp_c REAL NOT NULL,
+        current_level TEXT NOT NULL DEFAULT 'calm',
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS user_marine_dex (
+        user_id TEXT NOT NULL,
+        species_id TEXT NOT NULL,
+        spotted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, species_id)
+      )`,
+    )
+    .run()
+}
+
+const handleDiveMapSummary = async (env: Env) => {
+  if (!env.DB) return json({ ok: true, summaries: {} })
+  await ensureWorldMapAndDexTables(env)
+
+  const photoCounts = await env
+    .DB.prepare('SELECT spot_id, COUNT(*) AS cnt FROM dive_map_photos GROUP BY spot_id')
+    .all<{ spot_id: string; cnt: number }>()
+
+  const condStats = await env
+    .DB.prepare(
+      `SELECT spot_id,
+              COUNT(*) AS cnt,
+              ROUND(AVG(visibility_m), 1) AS avg_vis,
+              ROUND(AVG(water_temp_c), 1) AS avg_temp,
+              MAX(report_date) AS latest_date
+       FROM dive_condition_reports
+       GROUP BY spot_id`,
+    )
+    .all<{
+      spot_id: string
+      cnt: number
+      avg_vis: number | null
+      avg_temp: number | null
+      latest_date: string | null
+    }>()
+
+  const summaries: Record<
+    string,
+    {
+      photoCount: number
+      conditionCount: number
+      avgVisibilityM: number | null
+      avgWaterTempC: number | null
+      latestReportDate: string | null
+    }
+  > = {}
+
+  const ensureEntry = (spotId: string) => {
+    if (!summaries[spotId]) {
+      summaries[spotId] = {
+        photoCount: 0,
+        conditionCount: 0,
+        avgVisibilityM: null,
+        avgWaterTempC: null,
+        latestReportDate: null,
+      }
+    }
+    return summaries[spotId]
+  }
+
+  for (const row of photoCounts.results || []) {
+    ensureEntry(row.spot_id).photoCount = Number(row.cnt || 0)
+  }
+  for (const row of condStats.results || []) {
+    const entry = ensureEntry(row.spot_id)
+    entry.conditionCount = Number(row.cnt || 0)
+    entry.avgVisibilityM = row.avg_vis != null ? Number(row.avg_vis) : null
+    entry.avgWaterTempC = row.avg_temp != null ? Number(row.avg_temp) : null
+    entry.latestReportDate = row.latest_date || null
+  }
+
+  return json({ ok: true, summaries })
+}
+
+const handleDiveMapListPhotos = async (request: Request, env: Env) => {
+  if (!env.DB) return json({ ok: true, photos: [] })
+  await ensureWorldMapAndDexTables(env)
+
+  const url = new URL(request.url)
+  const spotId = url.searchParams.get('spot') || ''
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
+    return json({ ok: true, photos: [] })
+  }
+
+  const userId = env.AUTH_SECRET ? await getCurrentUserId(request, env) : null
+  const rows = await env
+    .DB.prepare(
+      `SELECT * FROM dive_map_photos
+       WHERE spot_id = ?
+       ORDER BY dive_date DESC, created_at DESC
+       LIMIT 50`,
+    )
+    .bind(spotId)
+    .all<DiveMapPhotoRow>()
+
+  const likedIds = new Set<string>()
+  if (userId) {
+    const likes = await env
+      .DB.prepare('SELECT photo_id FROM dive_map_photo_likes WHERE user_id = ?')
+      .bind(userId)
+      .all<{ photo_id: string }>()
+    for (const r of likes.results || []) likedIds.add(r.photo_id)
+  }
+
+  const photos = (rows.results || []).map((row) => ({
+    id: row.id,
+    spotId: row.spot_id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    diveDate: row.dive_date,
+    caption: row.caption,
+    visibilityM: row.visibility_m,
+    waterTempC: row.water_temp_c,
+    marineLife: row.marine_life || '',
+    imageUrl: `/api/dive-map/photos/${encodeURIComponent(row.id)}/image`,
+    likeCount: Number(row.like_count || 0),
+    commentCount: Number(row.comment_count || 0),
+    likedByMe: likedIds.has(row.id),
+    isMine: Boolean(userId && row.user_id === userId),
+    createdAt: row.created_at,
+  }))
+
+  return json({ ok: true, photos })
+}
+
+const handleDiveMapUploadPhoto = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const form = await request.formData()
+  const spotId = sanitizeText(form.get('spotId')) || ''
+  const diveDate = sanitizeText(form.get('diveDate')) || ''
+  const caption = sanitizeText(form.get('caption')) || ''
+  const marineLife = sanitizeText(form.get('marineLife'))
+  const visibilityM = sanitizeNumber(form.get('visibilityM'))
+  const waterTempC = sanitizeNumber(form.get('waterTempC'))
+  const file = form.get('photo')
+
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
+    return json({ error: '유효한 다이빙 스팟을 선택해 주세요.' }, { status: 400 })
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(diveDate)) {
+    return json({ error: '다이빙 날짜를 올바르게 입력해 주세요.' }, { status: 400 })
+  }
+  if (!caption) {
+    return json({ error: '사진 설명을 입력해 주세요.' }, { status: 400 })
+  }
+  if (!(file instanceof File) || file.size === 0) {
+    return json({ error: '업로드할 사진 파일을 선택해 주세요.' }, { status: 400 })
+  }
+  if (!file.type.startsWith('image/')) {
+    return json({ error: '이미지 파일만 업로드할 수 있습니다.' }, { status: 400 })
+  }
+  if (file.size > MAX_DIVE_MAP_IMAGE_BYTES) {
+    return json({ error: '사진은 4MB 이하로 업로드해 주세요.' }, { status: 400 })
+  }
+
+  await ensureWorldMapAndDexTables(env)
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+  const ext = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'jpg'
+  const imageKey = `dive-map/${spotId}/${id}.${ext}`
+
+  await env.CERT_BUCKET!.put(imageKey, file.stream(), {
+    httpMetadata: { contentType: file.type },
+  })
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO dive_map_photos (
+        id, user_id, author_name, author_cert, spot_id, dive_date,
+        caption, visibility_m, water_temp_c, marine_life, image_key, mime_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      userId,
+      authorName,
+      authorCert,
+      spotId,
+      diveDate,
+      caption.slice(0, 600),
+      visibilityM,
+      waterTempC,
+      marineLife ? marineLife.slice(0, 200) : null,
+      imageKey,
+      file.type,
+    )
+    .run()
+
+  return json({ ok: true, id }, { status: 201 })
+}
+
+const handleDiveMapPhotoImage = async (env: Env, photoId: string) => {
+  if (!env.DB || !env.CERT_BUCKET) return json({ error: 'Storage unavailable' }, { status: 503 })
+  await ensureWorldMapAndDexTables(env)
+
+  const row = await env
+    .DB.prepare('SELECT image_key, mime_type FROM dive_map_photos WHERE id = ?')
+    .bind(photoId)
+    .first<{ image_key: string; mime_type: string }>()
+  if (!row) return json({ error: '사진을 찾을 수 없습니다.' }, { status: 404 })
+
+  const obj = await env.CERT_BUCKET.get(row.image_key)
+  if (!obj?.body) return json({ error: '이미지 파일을 찾을 수 없습니다.' }, { status: 404 })
+
+  return new Response(obj.body, {
+    headers: {
+      'content-type': row.mime_type || obj.httpMetadata?.contentType || 'image/jpeg',
+      'cache-control': 'public, max-age=86400',
+    },
+  })
+}
+
+const handleDiveMapDeletePhoto = async (request: Request, env: Env, photoId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureWorldMapAndDexTables(env)
+  const result = await env
+    .DB!.prepare('DELETE FROM dive_map_photos WHERE id = ? AND user_id = ?')
+    .bind(photoId, userId)
+    .run()
+
+  if (getD1Changes(result) === 0) {
+    return json({ error: '삭제할 사진을 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  await env.DB!.prepare('DELETE FROM dive_map_photo_comments WHERE photo_id = ?').bind(photoId).run()
+  await env.DB!.prepare('DELETE FROM dive_map_photo_likes WHERE photo_id = ?').bind(photoId).run()
+  return json({ ok: true })
+}
+
+const handleDiveMapListComments = async (env: Env, photoId: string) => {
+  if (!env.DB) return json({ ok: true, comments: [] })
+  await ensureWorldMapAndDexTables(env)
+
+  const rows = await env
+    .DB.prepare('SELECT * FROM dive_map_photo_comments WHERE photo_id = ? ORDER BY created_at ASC')
+    .bind(photoId)
+    .all<DiveMapCommentRow>()
+
+  const comments = (rows.results || []).map((row) => ({
+    id: row.id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    content: row.content,
+    createdAt: row.created_at,
+  }))
+
+  return json({ ok: true, comments })
+}
+
+const handleDiveMapCreateComment = async (request: Request, env: Env, photoId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as { content?: string }
+  const content = String(body.content || '').trim()
+  if (!content) return json({ error: '댓글 내용을 입력해 주세요.' }, { status: 400 })
+
+  await ensureWorldMapAndDexTables(env)
+  const exists = await env
+    .DB!.prepare('SELECT id, comment_count FROM dive_map_photos WHERE id = ?')
+    .bind(photoId)
+    .first<{ id: string; comment_count: number }>()
+  if (!exists) return json({ error: '사진을 찾을 수 없습니다.' }, { status: 404 })
+
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO dive_map_photo_comments (id, photo_id, user_id, author_name, author_cert, content)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, photoId, userId, authorName, authorCert, content.slice(0, 600))
+    .run()
+
+  await env
+    .DB!.prepare('UPDATE dive_map_photos SET comment_count = comment_count + 1 WHERE id = ?')
+    .bind(photoId)
+    .run()
+
+  return json(
+    {
+      ok: true,
+      commentCount: Number(exists.comment_count || 0) + 1,
+      comment: {
+        id,
+        authorName,
+        authorCert: authorCert || '',
+        content: content.slice(0, 600),
+        createdAt,
+      },
+    },
+    { status: 201 },
+  )
+}
+
+const handleDiveMapToggleLike = async (request: Request, env: Env, photoId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureWorldMapAndDexTables(env)
+  const exists = await env
+    .DB!.prepare('SELECT id FROM dive_map_photos WHERE id = ?')
+    .bind(photoId)
+    .first<{ id: string }>()
+  if (!exists) return json({ error: '사진을 찾을 수 없습니다.' }, { status: 404 })
+
+  const already = await env
+    .DB!.prepare('SELECT photo_id FROM dive_map_photo_likes WHERE photo_id = ? AND user_id = ?')
+    .bind(photoId, userId)
+    .first<{ photo_id: string }>()
+
+  let liked = false
+  if (already) {
+    await env
+      .DB!.prepare('DELETE FROM dive_map_photo_likes WHERE photo_id = ? AND user_id = ?')
+      .bind(photoId, userId)
+      .run()
+    await env
+      .DB!.prepare('UPDATE dive_map_photos SET like_count = MAX(0, like_count - 1) WHERE id = ?')
+      .bind(photoId)
+      .run()
+    liked = false
+  } else {
+    await env
+      .DB!.prepare('INSERT INTO dive_map_photo_likes (photo_id, user_id) VALUES (?, ?)')
+      .bind(photoId, userId)
+      .run()
+    await env
+      .DB!.prepare('UPDATE dive_map_photos SET like_count = like_count + 1 WHERE id = ?')
+      .bind(photoId)
+      .run()
+    liked = true
+  }
+
+  const updated = await env
+    .DB!.prepare('SELECT like_count FROM dive_map_photos WHERE id = ?')
+    .bind(photoId)
+    .first<{ like_count: number }>()
+
+  return json({ ok: true, liked, likeCount: Number(updated?.like_count || 0) })
+}
+
+const handleDiveMapListConditions = async (request: Request, env: Env) => {
+  if (!env.DB) return json({ ok: true, reports: [] })
+  await ensureWorldMapAndDexTables(env)
+
+  const url = new URL(request.url)
+  const spotId = url.searchParams.get('spot') || ''
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) return json({ ok: true, reports: [] })
+
+  const rows = await env
+    .DB.prepare(
+      `SELECT * FROM dive_condition_reports
+       WHERE spot_id = ?
+       ORDER BY report_date DESC, created_at DESC
+       LIMIT 50`,
+    )
+    .bind(spotId)
+    .all<DiveConditionRow>()
+
+  const reports = (rows.results || []).map((row) => ({
+    id: row.id,
+    spotId: row.spot_id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    reportDate: row.report_date,
+    visibilityM: Number(row.visibility_m),
+    waterTempC: Number(row.water_temp_c),
+    currentLevel: VALID_CURRENT_LEVELS.has(row.current_level) ? row.current_level : 'calm',
+    note: row.note || '',
+    createdAt: row.created_at,
+  }))
+
+  return json({ ok: true, reports })
+}
+
+const handleDiveMapCreateCondition = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const spotId = String(body.spotId || '').trim()
+  const reportDate = String(body.reportDate || '').trim()
+  const visibilityM = parseOptionalNumber(body.visibilityM)
+  const waterTempC = parseOptionalNumber(body.waterTempC)
+  const currentLevel = String(body.currentLevel || 'calm').trim()
+  const note = String(body.note || '').trim()
+
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
+    return json({ error: '유효한 다이빙 스팟을 선택해 주세요.' }, { status: 400 })
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) {
+    return json({ error: '날짜(YYYY-MM-DD)를 입력해 주세요.' }, { status: 400 })
+  }
+  if (visibilityM === null || visibilityM < 1 || visibilityM > 60) {
+    return json({ error: '시야(m)를 1~60 사이로 입력해 주세요.' }, { status: 400 })
+  }
+  if (waterTempC === null || waterTempC < 5 || waterTempC > 36) {
+    return json({ error: '수온(°C)을 5~36 사이로 입력해 주세요.' }, { status: 400 })
+  }
+
+  await ensureWorldMapAndDexTables(env)
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO dive_condition_reports (
+        id, user_id, author_name, author_cert, spot_id, report_date,
+        visibility_m, water_temp_c, current_level, note
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      userId,
+      authorName,
+      authorCert,
+      spotId,
+      reportDate,
+      visibilityM,
+      waterTempC,
+      VALID_CURRENT_LEVELS.has(currentLevel) ? currentLevel : 'calm',
+      note ? note.slice(0, 400) : null,
+    )
+    .run()
+
+  return json({ ok: true, id }, { status: 201 })
+}
+
+const loadMarineDexState = async (env: Env, userId: string) => {
+  await ensureScubaPlatformTables(env)
+  await ensureWorldMapAndDexTables(env)
+
+  const manualRes = await env
+    .DB!.prepare('SELECT species_id FROM user_marine_dex WHERE user_id = ?')
+    .bind(userId)
+    .all<{ species_id: string }>()
+  const manualIds = (manualRes.results || []).map((r) => r.species_id)
+
+  const [logSpecies, photoSpecies] = await Promise.all([
+    env
+      .DB!.prepare('SELECT marine_life FROM dive_logs WHERE user_id = ? AND marine_life IS NOT NULL')
+      .bind(userId)
+      .all<{ marine_life: string }>(),
+    env
+      .DB!.prepare('SELECT marine_life FROM dive_map_photos WHERE user_id = ? AND marine_life IS NOT NULL')
+      .bind(userId)
+      .all<{ marine_life: string }>(),
+  ])
+
+  const combinedText = [
+    ...(logSpecies.results || []).map((r) => r.marine_life),
+    ...(photoSpecies.results || []).map((r) => r.marine_life),
+  ]
+    .join(' ')
+    .toLowerCase()
+
+  const autoIds: string[] = []
+  if (combinedText) {
+    for (const species of MARINE_DEX_KEYWORDS) {
+      if (species.keywords.some((kw) => combinedText.includes(kw.toLowerCase()))) {
+        autoIds.push(species.id)
+      }
+    }
+  }
+
+  return { manualIds, autoIds }
+}
+
+const handleMarineDexGet = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const state = await loadMarineDexState(env, userId)
+  return json({ ok: true, ...state })
+}
+
+const handleMarineDexToggle = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as { speciesId?: string }
+  const speciesId = String(body.speciesId || '').trim()
+  if (!VALID_MARINE_SPECIES_IDS.has(speciesId)) {
+    return json({ error: '유효하지 않은 해양생물 항목입니다.' }, { status: 400 })
+  }
+
+  await ensureWorldMapAndDexTables(env)
+  const existing = await env
+    .DB!.prepare('SELECT species_id FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
+    .bind(userId, speciesId)
+    .first<{ species_id: string }>()
+
+  if (existing) {
+    await env
+      .DB!.prepare('DELETE FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
+      .bind(userId, speciesId)
+      .run()
+  } else {
+    await env
+      .DB!.prepare('INSERT INTO user_marine_dex (user_id, species_id) VALUES (?, ?)')
+      .bind(userId, speciesId)
+      .run()
+  }
+
+  const state = await loadMarineDexState(env, userId)
+  return json({ ok: true, ...state })
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
     try {
@@ -3342,6 +4029,46 @@ export default {
 
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204 })
+      }
+
+      if (url.pathname === '/api/dive-map/summary' && request.method === 'GET') {
+        return handleDiveMapSummary(env)
+      }
+      if (url.pathname === '/api/dive-map/photos' && request.method === 'GET') {
+        return handleDiveMapListPhotos(request, env)
+      }
+      if (url.pathname === '/api/dive-map/photos' && request.method === 'POST') {
+        return handleDiveMapUploadPhoto(request, env)
+      }
+      const diveMapPhotoImageMatch = url.pathname.match(/^\/api\/dive-map\/photos\/([^/]+)\/image$/)
+      if (diveMapPhotoImageMatch && request.method === 'GET') {
+        return handleDiveMapPhotoImage(env, decodeURIComponent(diveMapPhotoImageMatch[1]))
+      }
+      const diveMapPhotoMatch = url.pathname.match(/^\/api\/dive-map\/photos\/([^/]+)$/)
+      if (diveMapPhotoMatch && request.method === 'DELETE') {
+        return handleDiveMapDeletePhoto(request, env, decodeURIComponent(diveMapPhotoMatch[1]))
+      }
+      const diveMapPhotoCommentsMatch = url.pathname.match(/^\/api\/dive-map\/photos\/([^/]+)\/comments$/)
+      if (diveMapPhotoCommentsMatch) {
+        const photoId = decodeURIComponent(diveMapPhotoCommentsMatch[1])
+        if (request.method === 'GET') return handleDiveMapListComments(env, photoId)
+        if (request.method === 'POST') return handleDiveMapCreateComment(request, env, photoId)
+      }
+      const diveMapPhotoLikeMatch = url.pathname.match(/^\/api\/dive-map\/photos\/([^/]+)\/like$/)
+      if (diveMapPhotoLikeMatch && request.method === 'POST') {
+        return handleDiveMapToggleLike(request, env, decodeURIComponent(diveMapPhotoLikeMatch[1]))
+      }
+      if (url.pathname === '/api/dive-map/conditions' && request.method === 'GET') {
+        return handleDiveMapListConditions(request, env)
+      }
+      if (url.pathname === '/api/dive-map/conditions' && request.method === 'POST') {
+        return handleDiveMapCreateCondition(request, env)
+      }
+      if (url.pathname === '/api/marine-dex' && request.method === 'GET') {
+        return handleMarineDexGet(request, env)
+      }
+      if (url.pathname === '/api/marine-dex/toggle' && request.method === 'POST') {
+        return handleMarineDexToggle(request, env)
       }
 
       if (url.pathname === '/api/logbook' && request.method === 'GET') {

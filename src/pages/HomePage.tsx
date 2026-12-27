@@ -1,7 +1,9 @@
+import React, { useState } from 'react'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useNavigate } from 'react-router-dom'
 import { DIVING_LOCATIONS } from '../data/diving-locations'
 import {
+  FaArrowRight,
   FaBookOpen,
   FaCalendarCheck,
   FaCertificate,
@@ -9,7 +11,10 @@ import {
   FaClock,
   FaComments,
   FaFileSignature,
+  FaFish,
+  FaGlobeAsia,
   FaMagic,
+  FaSearch,
   FaStar,
   FaShieldAlt,
   FaUsers,
@@ -18,9 +23,17 @@ import {
 const HomePage: React.FC = () => {
   const { t } = useLanguage()
   const navigate = useNavigate()
+  const [quickBranchPath, setQuickBranchPath] = useState(DIVING_LOCATIONS[0].path)
+  const [quickExperience, setQuickExperience] = useState<'trial' | 'fun' | 'license'>('fun')
+
+  const handleQuickFind = (e: React.FormEvent) => {
+    e.preventDefault()
+    navigate(`${quickBranchPath}?tab=tours&level=${quickExperience}`)
+  }
+
   const trustStats = [
     { value: '2,000+', label: '누적 다이빙 투어', sub: '현지 투어 진행 경험', icon: FaCalendarCheck },
-    { value: 'PADI · SSI', label: '공식 다이빙샵', sub: '인증 샵 중심 구성', icon: FaCertificate },
+    { value: 'PADI · SSI', label: '공식 다이빙샵', sub: '인증 샵 직계약 구성', icon: FaCertificate },
     { value: '1,000+', label: '실제 고객 후기', sub: '네이버/현지 후기 기반', icon: FaComments },
     { value: '4.9', label: '고객 만족 별점', sub: '친절한 현지 케어', icon: FaStar },
   ]
@@ -72,56 +85,144 @@ const HomePage: React.FC = () => {
       text: '여행업자 영업보증금 보증',
     },
   ]
+
   return (
     <div className="pb-20">
-      <section className="relative min-h-[92vh] overflow-hidden">
+      <section className="relative min-h-[94vh] overflow-hidden">
         <img
           src="/assets/ai/kota-kinabalu-ai-reef.jpg"
           alt="Tropical diving ocean"
           className="absolute inset-0 h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-ocean-dark/35 via-ocean-dark/15 to-[#022c43]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-ocean-dark/55 via-ocean-dark/30 to-[#022c43]" />
         <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#022c43] to-transparent" />
 
-        <div className="relative z-10 mx-auto flex min-h-[92vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-28 sm:px-6 lg:px-8">
-          <div className="mb-8 max-w-3xl">
-            <p className="mb-4 inline-flex rounded-full border border-white/30 bg-white/20 px-4 py-2 text-sm font-bold text-white shadow-lg backdrop-blur-md">
-              Scuba Diving Dedicated Platform
-            </p>
-            <h1 className="font-display text-5xl font-black leading-tight text-white drop-shadow-2xl md:text-7xl">
-              Parks Local Diving
-            </h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-white/90 drop-shadow md:text-xl">
-              세부, 보홀, 코타키나발루, 발리, 나트랑, 푸꾸옥, 푸켓의 검증된 현지 다이빙 투어 예약부터 회원 로그북, 지역별 다이버 커뮤니티까지 한곳에서 이용하세요.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-2 rounded-full border border-parks-gold/60 bg-[#03283b]/80 px-4 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md sm:text-sm">
+        <div className="relative z-10 mx-auto flex min-h-[94vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-28 sm:px-6 lg:px-8">
+          <div className="mb-7 max-w-4xl">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-parks-gold/60 bg-[#03283b]/85 px-3.5 py-1.5 text-xs font-black text-white shadow-lg backdrop-blur-md">
                 <FaFileSignature className="text-parks-gold" />
-                화성시 관광사업등록 업체
+                화성시 관광사업등록 제2026-000002호
               </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-parks-gold/60 bg-[#03283b]/80 px-4 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md sm:text-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-parks-gold/60 bg-[#03283b]/85 px-3.5 py-1.5 text-xs font-black text-white shadow-lg backdrop-blur-md">
                 <FaShieldAlt className="text-parks-gold" />
-                SGI서울보증 여행업 보증보험 가입
+                SGI서울보증 3천만원 보증보험
               </span>
-              <button
-                type="button"
-                onClick={() => navigate('/logbook')}
-                className="inline-flex items-center gap-2 rounded-full bg-parks-gold px-5 py-2 text-xs font-black text-[#053047] shadow-lg transition hover:bg-white sm:text-sm"
-              >
-                <FaBookOpen />
-                내 다이빙 로그북
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/community')}
-                className="inline-flex items-center gap-2 rounded-full border border-cyan-300/60 bg-cyan-500/20 px-5 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md transition hover:bg-cyan-400 hover:text-[#053047] sm:text-sm"
-              >
-                <FaUsers />
-                7개 지역 다이버 커뮤니티 →
-              </button>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/50 bg-[#03283b]/80 px-3.5 py-1.5 text-xs font-black text-cyan-200 shadow-lg backdrop-blur-md">
+                <FaCertificate className="text-cyan-300" />
+                PADI · SSI 공식 샵 직계약
+              </span>
             </div>
+
+            <h1 className="font-display text-4xl font-black leading-tight text-white drop-shadow-2xl sm:text-5xl md:text-7xl">
+              매일 들르는 바다,
+              <span className="block text-parks-gold">Parks Local Diving</span>
+            </h1>
+            <p className="mt-4 max-w-2xl text-base leading-7 text-white/95 drop-shadow md:text-xl md:leading-8">
+              실시간 월드 다이빙 맵에서 시야·수중사진을 나누고, 해양생물 도감과 로그북을 채우며, 검증된 동남아 7개 직계약 지점을 30초 만에 예약하세요.
+            </p>
           </div>
 
+          {/* 30-Second Quick Dive Booking Finder */}
+          <form
+            onSubmit={handleQuickFind}
+            className="mb-8 rounded-2xl border border-parks-gold/50 bg-[#042436]/92 p-4 shadow-2xl backdrop-blur-xl sm:p-5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-parks-gold">
+                <FaSearch />
+                30초 빠른 다이빙 투어 찾기
+              </p>
+              <span className="text-[11px] font-bold text-cyan-100/80">
+                현지 공식 샵 직계약 · 장비/픽업/중식 올인클루시브
+              </span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-[1.2fr_1.2fr_auto]">
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-cyan-200">
+                  어느 바다로 떠나시나요? (7개 직계약 지점)
+                </label>
+                <select
+                  value={quickBranchPath}
+                  onChange={(e) => setQuickBranchPath(e.target.value)}
+                  className="w-full rounded-xl border border-white/20 bg-white/10 px-3.5 py-3 text-sm font-bold text-white focus:border-parks-gold focus:outline-none"
+                >
+                  {DIVING_LOCATIONS.map((loc, index) => (
+                    <option key={loc.id} value={loc.path} className="bg-[#042436] text-white">
+                      {t.locations.locations[index]?.nameKo || loc.name} ({loc.name})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-cyan-200">
+                  다이빙 경험 / 희망 프로그램
+                </label>
+                <select
+                  value={quickExperience}
+                  onChange={(e) => setQuickExperience(e.target.value as 'trial' | 'fun' | 'license')}
+                  className="w-full rounded-xl border border-white/20 bg-white/10 px-3.5 py-3 text-sm font-bold text-white focus:border-parks-gold focus:outline-none"
+                >
+                  <option value="trial" className="bg-[#042436] text-white">
+                    처음이에요 · 체험다이빙 (자격증 불필요)
+                  </option>
+                  <option value="fun" className="bg-[#042436] text-white">
+                    자격증 보유 · 펀다이빙 투어
+                  </option>
+                  <option value="license" className="bg-[#042436] text-white">
+                    자격증 취득 · 오픈워터 / 어드밴스드 교육
+                  </option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-parks-gold px-6 py-3 text-sm font-black text-[#053047] shadow-lg transition hover:bg-white md:w-auto"
+                >
+                  <span>투어 &amp; 가격 보기</span>
+                  <FaArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Quick Platform Entry Pills */}
+          <div className="mb-6 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate('/map')}
+              className="inline-flex items-center gap-2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-black text-[#053047] shadow-lg transition hover:bg-white sm:text-sm"
+            >
+              <FaGlobeAsia />
+              월드 다이빙 맵 · 실시간 시야 &amp; 사진 핀
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/dex')}
+              className="inline-flex items-center gap-2 rounded-full border border-emerald-400/60 bg-emerald-500/20 px-4 py-2 text-xs font-black text-emerald-100 shadow-lg backdrop-blur-md transition hover:bg-emerald-400 hover:text-[#053047] sm:text-sm"
+            >
+              <FaFish />
+              해양생물 도감 24종
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/logbook')}
+              className="inline-flex items-center gap-2 rounded-full border border-parks-gold/60 bg-[#042436]/80 px-4 py-2 text-xs font-black text-parks-gold shadow-lg backdrop-blur-md transition hover:bg-parks-gold hover:text-[#053047] sm:text-sm"
+            >
+              <FaBookOpen />
+              내 다이빙 로그북
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/community')}
+              className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md transition hover:bg-white hover:text-[#053047] sm:text-sm"
+            >
+              <FaUsers />
+              7개 지점 동행 커뮤니티
+            </button>
+          </div>
+
+          {/* 7 Official Branch Cards */}
           <div className="grid max-w-7xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {DIVING_LOCATIONS.map((location, index) => {
               const locT = t.locations.locations[index]
@@ -130,26 +231,26 @@ const HomePage: React.FC = () => {
                   key={location.id}
                   type="button"
                   onClick={() => navigate(location.path)}
-                  className="group flex min-h-[152px] flex-col rounded-xl border border-white/35 bg-white/20 p-4 text-left shadow-xl backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-white/30 hover:shadow-2xl md:rounded-2xl"
+                  className="group flex min-h-[148px] flex-col rounded-xl border border-white/30 bg-white/15 p-4 text-left shadow-xl backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-parks-gold/70 hover:bg-white/25 hover:shadow-2xl md:rounded-2xl"
                 >
                   <div>
                     <div className="mb-3 flex items-center gap-3">
                       <img
                         src={`https://flagcdn.com/w80/${location.icon}.png`}
                         alt={`${location.name} flag`}
-                        className="h-10 w-10 rounded-full border-2 border-white/70 object-cover shadow"
+                        className="h-9 w-9 rounded-full border-2 border-white/70 object-cover shadow"
                       />
                       <div>
-                        <p className="text-xs font-bold text-white/70">{locT.number}</p>
-                        <h2 className="font-display text-lg font-black text-white">{locT.name}</h2>
+                        <p className="text-[11px] font-bold text-white/70">{locT.number}</p>
+                        <h2 className="font-display text-base font-black text-white sm:text-lg">{locT.name}</h2>
                       </div>
                     </div>
                     <p className="text-sm font-bold text-parks-gold-light">{locT.nameKo}</p>
-                    <p className="mt-2 line-clamp-2 text-xs leading-5 text-white/80">{locT.description}</p>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-white/80">{locT.description}</p>
                   </div>
-                  <div className="mt-auto flex items-center justify-between pt-4 text-xs font-black text-white">
-                    <span>상세 보기</span>
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#06334a] transition-transform duration-300 group-hover:translate-x-1">
+                  <div className="mt-auto flex items-center justify-between pt-3 text-xs font-black text-white">
+                    <span>투어 예약</span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#06334a] transition-transform duration-300 group-hover:translate-x-1">
                       →
                     </span>
                   </div>
@@ -160,6 +261,122 @@ const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* Engagement & Playground Section */}
+      <section className="bg-[#022c43] py-14 text-white">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div>
+              <span className="inline-flex rounded-full bg-parks-gold px-4 py-1.5 text-xs font-black text-[#053047]">
+                DIVER PLAYGROUND · 매일 들르는 다이빙 플랫폼
+              </span>
+              <h2 className="mt-3 font-display text-3xl font-black leading-tight md:text-4xl">
+                예약할 때만 오는 곳이 아닙니다.
+                <span className="block text-parks-gold">바다를 기록하고 소통하는 공간</span>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/golf')}
+              className="inline-flex items-center gap-2 self-start md:self-auto rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300 hover:border-parks-gold hover:text-white transition"
+            >
+              <span>다이빙 × 골프 콤보</span>
+              <span className="rounded-full bg-parks-gold/20 px-2 py-0.5 text-[10px] font-black text-parks-gold">
+                OPEN SOON
+              </span>
+            </button>
+          </div>
+
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border border-cyan-400/40 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400 text-[#053047]">
+                  <FaGlobeAsia size={19} />
+                </div>
+                <h3 className="mt-4 text-lg font-black text-white">월드 다이빙 맵</h3>
+                <p className="mt-2 text-xs leading-6 text-cyan-50/80">
+                  세계 12개 다이빙 스팟을 클릭해 수중 사진 핀을 꽂고 댓글·좋아요를 나누며 날짜별 시야·수온을 확인하세요.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/map')}
+                className="mt-5 self-start rounded-full bg-cyan-400 px-4 py-2 text-xs font-black text-[#053047] transition hover:bg-white"
+              >
+                지도 열기 →
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-400/40 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400 text-[#053047]">
+                  <FaFish size={19} />
+                </div>
+                <h3 className="mt-4 text-lg font-black text-white">해양생물 도감 24종</h3>
+                <p className="mt-2 text-xs leading-6 text-cyan-50/80">
+                  고래상어·만타·거북이·마크로 24종을 수집하고 다이버 배지를 열어보세요. 로그북·월드맵 사진과 자동 연동됩니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/dex')}
+                className="mt-5 self-start rounded-full bg-emerald-400 px-4 py-2 text-xs font-black text-[#053047] transition hover:bg-white"
+              >
+                도감 채우기 →
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-parks-gold/40 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-parks-gold text-[#053047]">
+                  <FaBookOpen size={18} />
+                </div>
+                <h3 className="mt-4 text-lg font-black text-white">회원별 디지털 로그북</h3>
+                <p className="mt-2 text-xs leading-6 text-cyan-50/80">
+                  포인트·최대 수심·수온·시야·웨이트·만난 생물을 30초 만에 기록하고 누적 다이빙 통계를 자동 관리합니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/logbook')}
+                className="mt-5 self-start rounded-full bg-parks-gold px-4 py-2 text-xs font-black text-[#053047] transition hover:bg-white"
+              >
+                로그북 열기 →
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-white/20 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-parks-gold">
+                  <FaUsers size={18} />
+                </div>
+                <h3 className="mt-4 text-lg font-black text-white">7개 지점 커뮤니티</h3>
+                <p className="mt-2 text-xs leading-6 text-cyan-50/80">
+                  지점별 동행 버디 모집, 현지 컨디션 공유, 솔직한 투어 후기, AI 무료 수중사진 보정까지 한 번에 누리세요.
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/community')}
+                  className="rounded-full bg-white px-4 py-2 text-xs font-black text-[#053047] transition hover:bg-parks-gold"
+                >
+                  커뮤니티 →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/photo-enhance')}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-bold text-white transition hover:border-parks-gold hover:text-parks-gold"
+                >
+                  <FaMagic size={11} />
+                  AI 보정
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Official Trust & Credentials Section */}
       <section className="bg-white py-10 text-slate-900">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-[0_24px_80px_rgba(14,165,233,0.16)] md:grid-cols-4">
@@ -189,19 +406,18 @@ const HomePage: React.FC = () => {
                   공식 확인 완료
                 </p>
                 <h2 className="mt-5 text-3xl font-black leading-tight md:text-4xl">
-                  공식 등록 여행업체
-                  <span className="block text-parks-gold">보증보험 가입 완료</span>
+                  믿고 결제할 수 있는
+                  <span className="block text-parks-gold">공식 등록 · 보증보험 여행사</span>
                 </h2>
                 <p className="mt-4 max-w-xl text-sm font-semibold leading-7 text-cyan-50/85 md:text-base">
-                  Parks Local Diving은 관광사업등록과 여행업 보증보험 가입 내역을 기준으로 예약을 관리합니다.
-                  고객님이 더 안심하고 투어를 선택할 수 있도록 주요 증빙 정보를 공개합니다.
+                  Parks Local Diving은 화성시 정식 관광사업등록과 SGI서울보증 여행업 보증보험 가입 내역을 투명하게 공개하며 모든 예약을 안전하게 관리합니다.
                 </p>
                 <button
                   type="button"
                   onClick={() => navigate('/terms')}
                   className="mt-6 rounded-full bg-white px-5 py-3 text-sm font-black text-[#053047] transition hover:bg-parks-gold"
                 >
-                  증빙 정보 자세히 보기
+                  증빙 정보 및 환불 규정 보기
                 </button>
               </div>
               <div className="grid border-t border-parks-gold/35 bg-white text-slate-900 md:grid-cols-3 lg:border-l lg:border-t-0">
@@ -223,91 +439,6 @@ const HomePage: React.FC = () => {
                   )
                 })}
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-[#022c43] py-14 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-            <div>
-              <span className="inline-flex rounded-full bg-parks-gold px-4 py-1.5 text-xs font-black text-[#053047]">
-                SCUBA DIVING PLATFORM
-              </span>
-              <h2 className="mt-3 font-display text-3xl font-black leading-tight md:text-4xl">
-                예약부터 로그북·커뮤니티까지,
-                <span className="block text-parks-gold">다이버를 위한 전용 플랫폼</span>
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/golf')}
-              className="inline-flex items-center gap-2 self-start md:self-auto rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300 hover:border-parks-gold hover:text-white transition"
-            >
-              <span>다이빙 × 골프 콤보</span>
-              <span className="rounded-full bg-parks-gold/20 px-2 py-0.5 text-[10px] font-black text-parks-gold">
-                OPEN SOON
-              </span>
-            </button>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-5">
-            <div className="rounded-2xl border border-parks-gold/35 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
-              <div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-parks-gold text-[#053047]">
-                  <FaBookOpen size={18} />
-                </div>
-                <h3 className="mt-4 text-xl font-black text-white">회원별 디지털 로그북</h3>
-                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
-                  지점·포인트·최대 수심·수온·시야·웨이트·만난 해양생물을 30초 만에 기록하고 누적 다이빙 통계를 자동 관리하세요.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/logbook')}
-                className="mt-6 self-start rounded-full bg-parks-gold px-5 py-2.5 text-xs font-black text-[#053047] transition hover:bg-white"
-              >
-                내 로그북 열기 →
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-cyan-400/35 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
-              <div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400 text-[#053047]">
-                  <FaUsers size={18} />
-                </div>
-                <h3 className="mt-4 text-xl font-black text-white">7개 지점별 다이버 커뮤니티</h3>
-                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
-                  세부·보홀·코타키나발루·발리·나트랑·푸꾸옥·푸켓별 동행 버디 모집, 시야·수온 리포트, 포인트 후기를 나눌 수 있습니다.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/community')}
-                className="mt-6 self-start rounded-full bg-cyan-400 px-5 py-2.5 text-xs font-black text-[#053047] transition hover:bg-white"
-              >
-                지역 커뮤니티 보기 →
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-white/15 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
-              <div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-parks-gold">
-                  <FaMagic size={18} />
-                </div>
-                <h3 className="mt-4 text-xl font-black text-white">AI 수중 사진 보정</h3>
-                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
-                  물속에서 푸르게 찍힌 다이빙 사진을 자연스러운 색감과 선명한 시야로 무료 보정해 드립니다.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/photo-enhance')}
-                className="mt-6 self-start rounded-full border border-white/25 px-5 py-2.5 text-xs font-bold text-white transition hover:border-parks-gold hover:text-parks-gold"
-              >
-                무료 보정 체험 →
-              </button>
             </div>
           </div>
         </div>
@@ -436,7 +567,6 @@ const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
-
     </div>
   )
 }

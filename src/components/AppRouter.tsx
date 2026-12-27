@@ -13,6 +13,8 @@ import ExpeditionsPage from '../pages/ExpeditionsPage'
 import GolfPage from '../pages/GolfPage'
 import LogbookPage from '../pages/LogbookPage'
 import CommunityPage from '../pages/CommunityPage'
+import WorldDiveMapPage from '../pages/WorldDiveMapPage'
+import MarineDexPage from '../pages/MarineDexPage'
 
 const AppRouter: React.FC = () => {
   return (
@@ -26,7 +28,9 @@ const AppRouter: React.FC = () => {
       <Route path="/photo-coupon" element={<PhotoCouponPage />} />
       <Route path="/terms" element={<TermsPage />} />
 
-      {/* Scuba Diving Platform Core: Member Logbook & Regional Community */}
+      {/* Scuba Diving Platform Core: World Dive Map, Marine Dex, Member Logbook & Regional Community */}
+      <Route path="/map" element={<WorldDiveMapPage />} />
+      <Route path="/dex" element={<MarineDexPage />} />
       <Route path="/logbook" element={<LogbookPage />} />
       <Route path="/community" element={<CommunityPage />} />
       <Route path="/community/:branchId" element={<CommunityPage />} />
