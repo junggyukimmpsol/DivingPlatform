@@ -36,7 +36,9 @@ export const REVIEW_DATA: Record<Language, Record<CenterId, string[]>> = {
       "체험다이빙인데도 교육을 상세하게 시켜주셔서 좋았고, 처음 하는데도 가이드를 잘해주셔서 금방 적응할 수 있었습니다. 시간도 꽉 채워 진행해주셔서 즐거운 시간을 보낼 수 있었습니다.",
       "기다리는 시간이 조금 있었지만, 친절하신 강사님 덕분에 너무 즐거운 다이빙을 할 수 있었습니다. 여자친구가 물을 무서워해서 다이빙에 항상 실패했었는데, 이번에는 강사님 덕분에 첫 다이빙에 성공했네요. 한국어 진행은 아니어서 기본적인 영어가 되면 더 편하지만, 영어를 잘 못해도 강사님이 끝까지 도와주셔서 무사히 즐길 수 있었습니다.",
       "나트랑 여행 중 스쿠버다이빙을 해보고 싶어서 검색하다 방문하게 되었습니다. 펀다이빙과 체험다이빙을 동시에 진행할 수 있어서 자격증이 없는 일행과 함께 할 수 있어서 좋았습니다. 베트남 다이빙은 후기가 많지 않아 걱정했는데 수온도 따뜻하고 시야도 괜찮았습니다. 현지 강사분도 차분하게 잘 알려주셨고, 픽업 픽드랍과 점심까지 포함되어 있어서 몸만 가면 돼서 편했어요. 추천합니다."
-    ]
+    ],
+    'phu-quoc': [],
+    phuket: []
   },
   en: {
     bali: [
@@ -65,7 +67,9 @@ export const REVIEW_DATA: Record<Language, Record<CenterId, string[]>> = {
       "During our free travel trip, I became interested in scuba diving and found this shop. Professional certified instructors provided 1:1 care and kind instruction. It was the most enjoyable time we had in Kota Kinabalu.",
       "First diving experience with my mom! We saw Nemo and it was a blast. Thanks to Jeff for being such a great help."
     ],
-    'nha-trang': []
+    'nha-trang': [],
+    'phu-quoc': [],
+    phuket: []
   },
   zh: {
     bali: [
@@ -94,6 +98,8 @@ export const REVIEW_DATA: Record<Language, Record<CenterId, string[]>> = {
       "在自由行期间，我对水肺潜水产生了兴趣。专业认证教练提供了一对一的照顾和亲切的指导。这是我们在亚庇度过的最愉快的时光。",
       "和妈妈第一次尝试潜水！见到了尼莫，玩得很开心。感谢Jeff教练的全程帮助。"
     ],
-    'nha-trang': []
+    'nha-trang': [],
+    'phu-quoc': [],
+    phuket: []
   }
 }

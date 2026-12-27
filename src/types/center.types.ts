@@ -2,9 +2,9 @@
  * 센터 및 액티비티(다이빙·골프·원정대) 데이터 타입 정의
  */
 
-export type CenterId = 'cebu' | 'bohol' | 'kota-kinabalu' | 'bali' | 'nha-trang'
+export type CenterId = 'cebu' | 'bohol' | 'kota-kinabalu' | 'bali' | 'nha-trang' | 'phu-quoc' | 'phuket'
 
-export type UpcomingCenterId = 'phu-quoc' | 'phuket'
+export type UpcomingCenterId = never
 
 export type AllCenterId = CenterId | UpcomingCenterId
 

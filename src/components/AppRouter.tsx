@@ -42,6 +42,10 @@ const AppRouter: React.FC = () => {
 
       {/* Vietnam */}
       <Route path="/vietnam/nha-trang" element={<BranchPage />} />
+      <Route path="/vietnam/phu-quoc" element={<BranchPage />} />
+
+      {/* Thailand */}
+      <Route path="/thailand/phuket" element={<BranchPage />} />
 
       {/* Legacy/Fallback redirects */}
       <Route path="/cebu" element={<Navigate to="/philippines/cebu" replace />} />
@@ -49,6 +53,8 @@ const AppRouter: React.FC = () => {
       <Route path="/kota-kinabalu" element={<Navigate to="/malaysia/kota-kinabalu" replace />} />
       <Route path="/bali" element={<Navigate to="/indonesia/bali" replace />} />
       <Route path="/nha-trang" element={<Navigate to="/vietnam/nha-trang" replace />} />
+      <Route path="/phu-quoc" element={<Navigate to="/vietnam/phu-quoc" replace />} />
+      <Route path="/phuket" element={<Navigate to="/thailand/phuket" replace />} />
 
       {/* Catch-all redirect to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
