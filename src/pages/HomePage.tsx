@@ -2,12 +2,14 @@ import { useLanguage } from '../contexts/LanguageContext'
 import { useNavigate } from 'react-router-dom'
 import { DIVING_LOCATIONS } from '../data/diving-locations'
 import {
+  FaBookOpen,
   FaCalendarCheck,
   FaCertificate,
   FaCheckCircle,
   FaClock,
   FaComments,
   FaFileSignature,
+  FaMagic,
   FaStar,
   FaShieldAlt,
   FaUsers,
@@ -84,13 +86,13 @@ const HomePage: React.FC = () => {
         <div className="relative z-10 mx-auto flex min-h-[92vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-28 sm:px-6 lg:px-8">
           <div className="mb-8 max-w-3xl">
             <p className="mb-4 inline-flex rounded-full border border-white/30 bg-white/20 px-4 py-2 text-sm font-bold text-white shadow-lg backdrop-blur-md">
-              Local Diving Tour Platform
+              Scuba Diving Dedicated Platform
             </p>
             <h1 className="font-display text-5xl font-black leading-tight text-white drop-shadow-2xl md:text-7xl">
               Parks Local Diving
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-white/90 drop-shadow md:text-xl">
-              세부, 보홀, 코타키나발루, 발리, 나트랑, 푸꾸옥, 푸켓의 검증된 현지 다이빙 투어를 비교하고 예약하세요.
+              세부, 보홀, 코타키나발루, 발리, 나트랑, 푸꾸옥, 푸켓의 검증된 현지 다이빙 투어 예약부터 회원 로그북, 지역별 다이버 커뮤니티까지 한곳에서 이용하세요.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-2 rounded-full border border-parks-gold/60 bg-[#03283b]/80 px-4 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md sm:text-sm">
@@ -103,10 +105,19 @@ const HomePage: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() => navigate('/expeditions/cebu-2027-spring')}
+                onClick={() => navigate('/logbook')}
                 className="inline-flex items-center gap-2 rounded-full bg-parks-gold px-5 py-2 text-xs font-black text-[#053047] shadow-lg transition hover:bg-white sm:text-sm"
               >
-                NEW · 2027 다이빙×골프 1기 원정대 보기 →
+                <FaBookOpen />
+                내 다이빙 로그북
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/community')}
+                className="inline-flex items-center gap-2 rounded-full border border-cyan-300/60 bg-cyan-500/20 px-5 py-2 text-xs font-black text-white shadow-lg backdrop-blur-md transition hover:bg-cyan-400 hover:text-[#053047] sm:text-sm"
+              >
+                <FaUsers />
+                7개 지역 다이버 커뮤니티 →
               </button>
             </div>
           </div>
@@ -218,51 +229,85 @@ const HomePage: React.FC = () => {
       </section>
 
       <section className="bg-[#022c43] py-14 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="overflow-hidden rounded-2xl border-2 border-parks-gold/60 bg-gradient-to-br from-[#053047] via-[#042436] to-[#022c43] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.35)] md:p-10">
-            <div className="grid items-center gap-8 lg:grid-cols-[1.25fr_0.75fr]">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div>
+              <span className="inline-flex rounded-full bg-parks-gold px-4 py-1.5 text-xs font-black text-[#053047]">
+                SCUBA DIVING PLATFORM
+              </span>
+              <h2 className="mt-3 font-display text-3xl font-black leading-tight md:text-4xl">
+                예약부터 로그북·커뮤니티까지,
+                <span className="block text-parks-gold">다이버를 위한 전용 플랫폼</span>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/golf')}
+              className="inline-flex items-center gap-2 self-start md:self-auto rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300 hover:border-parks-gold hover:text-white transition"
+            >
+              <span>다이빙 × 골프 콤보</span>
+              <span className="rounded-full bg-parks-gold/20 px-2 py-0.5 text-[10px] font-black text-parks-gold">
+                OPEN SOON
+              </span>
+            </button>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-5">
+            <div className="rounded-2xl border border-parks-gold/35 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
               <div>
-                <span className="inline-flex rounded-full bg-parks-gold px-4 py-1.5 text-xs font-black text-[#053047]">
-                  2027 NEW · 소수정예 직접 인솔 원정대
-                </span>
-                <h2 className="mt-4 font-display text-3xl font-black leading-tight md:text-4xl">
-                  바다와 필드를 한 번에,
-                  <span className="block text-parks-gold">다이빙 × 골프 1기 원정대</span>
-                </h2>
-                <p className="mt-4 max-w-2xl text-sm leading-7 text-cyan-50/85 md:text-base">
-                  펀다이버와 비자격증 초보가 같은 배에서 바다를 즐기고, 다음 날엔 18홀 필드 라운딩과 저녁 네트워킹까지 함께하는 3박 5일 세부 원정대 사전 모집을 시작합니다.
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-parks-gold text-[#053047]">
+                  <FaBookOpen size={18} />
+                </div>
+                <h3 className="mt-4 text-xl font-black text-white">회원별 디지털 로그북</h3>
+                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
+                  지점·포인트·최대 수심·수온·시야·웨이트·만난 해양생물을 30초 만에 기록하고 누적 다이빙 통계를 자동 관리하세요.
                 </p>
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/expeditions/cebu-2027-spring')}
-                    className="rounded-full bg-parks-gold px-6 py-3 text-sm font-black text-[#053047] shadow-lg transition hover:bg-white"
-                  >
-                    1기 세부 원정대 일정 · 사전신청 →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/golf')}
-                    className="rounded-full border border-white/25 px-6 py-3 text-sm font-bold text-white transition hover:border-parks-gold hover:text-parks-gold"
-                  >
-                    골프 콤보 거점 보기
-                  </button>
-                </div>
               </div>
-              <div className="grid gap-3 rounded-xl border border-white/10 bg-white/5 p-5">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <span className="text-xs font-bold text-cyan-200">1기 거점</span>
-                  <span className="text-sm font-black text-white">필리핀 세부 (막탄)</span>
+              <button
+                type="button"
+                onClick={() => navigate('/logbook')}
+                className="mt-6 self-start rounded-full bg-parks-gold px-5 py-2.5 text-xs font-black text-[#053047] transition hover:bg-white"
+              >
+                내 로그북 열기 →
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-cyan-400/35 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400 text-[#053047]">
+                  <FaUsers size={18} />
                 </div>
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <span className="text-xs font-bold text-cyan-200">일정 · 정원</span>
-                  <span className="text-sm font-black text-parks-gold">3박 5일 · 선착순 8명</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-cyan-200">핵심 혜택</span>
-                  <span className="text-sm font-bold text-emerald-300">AI 수중·필드 사진 보정 포함</span>
-                </div>
+                <h3 className="mt-4 text-xl font-black text-white">7개 지점별 다이버 커뮤니티</h3>
+                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
+                  세부·보홀·코타키나발루·발리·나트랑·푸꾸옥·푸켓별 동행 버디 모집, 시야·수온 리포트, 포인트 후기를 나눌 수 있습니다.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => navigate('/community')}
+                className="mt-6 self-start rounded-full bg-cyan-400 px-5 py-2.5 text-xs font-black text-[#053047] transition hover:bg-white"
+              >
+                지역 커뮤니티 보기 →
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-white/15 bg-[#053047] p-6 flex flex-col justify-between shadow-xl">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-parks-gold">
+                  <FaMagic size={18} />
+                </div>
+                <h3 className="mt-4 text-xl font-black text-white">AI 수중 사진 보정</h3>
+                <p className="mt-2 text-sm leading-6 text-cyan-50/80">
+                  물속에서 푸르게 찍힌 다이빙 사진을 자연스러운 색감과 선명한 시야로 무료 보정해 드립니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/photo-enhance')}
+                className="mt-6 self-start rounded-full border border-white/25 px-5 py-2.5 text-xs font-bold text-white transition hover:border-parks-gold hover:text-parks-gold"
+              >
+                무료 보정 체험 →
+              </button>
             </div>
           </div>
         </div>

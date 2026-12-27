@@ -11,6 +11,8 @@ import PhotoCouponPage from '../pages/PhotoCouponPage'
 import TermsPage from '../pages/TermsPage'
 import ExpeditionsPage from '../pages/ExpeditionsPage'
 import GolfPage from '../pages/GolfPage'
+import LogbookPage from '../pages/LogbookPage'
+import CommunityPage from '../pages/CommunityPage'
 
 const AppRouter: React.FC = () => {
   return (
@@ -24,7 +26,12 @@ const AppRouter: React.FC = () => {
       <Route path="/photo-coupon" element={<PhotoCouponPage />} />
       <Route path="/terms" element={<TermsPage />} />
 
-      {/* Diving + Golf Expeditions & Combo */}
+      {/* Scuba Diving Platform Core: Member Logbook & Regional Community */}
+      <Route path="/logbook" element={<LogbookPage />} />
+      <Route path="/community" element={<CommunityPage />} />
+      <Route path="/community/:branchId" element={<CommunityPage />} />
+
+      {/* Golf & Combo (OPEN SOON) */}
       <Route path="/expeditions" element={<ExpeditionsPage />} />
       <Route path="/expeditions/:slug" element={<ExpeditionsPage />} />
       <Route path="/golf" element={<GolfPage />} />
