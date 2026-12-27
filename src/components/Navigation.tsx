@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import LanguageSwitcher from './LanguageSwitcher'
 import {
   FaBars,
   FaBookOpen,
+  FaChevronDown,
   FaClipboardList,
+  FaFish,
+  FaGlobeAsia,
   FaHome,
   FaInfoCircle,
   FaMagic,
+  FaMapMarkerAlt,
   FaShip,
   FaStar,
   FaTimes,
@@ -25,6 +29,8 @@ const Navigation: React.FC = () => {
   const [searchParams] = useSearchParams()
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -36,10 +42,23 @@ const Navigation: React.FC = () => {
 
   useEffect(() => {
     setIsMenuOpen(false)
+    setIsBranchDropdownOpen(false)
   }, [pathname])
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsBranchDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   const currentBranch = DIVING_LOCATIONS.find((loc) => loc.path === pathname)
   const isPlatformSubpage =
+    pathname.startsWith('/map') ||
+    pathname.startsWith('/dex') ||
     pathname.startsWith('/logbook') ||
     pathname.startsWith('/community') ||
     pathname.startsWith('/expeditions') ||
@@ -65,13 +84,13 @@ const Navigation: React.FC = () => {
         aria-label="Main navigation"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {/* Tier 1: Logo and Main Links */}
+          {/* Tier 1: Logo and Streamlined Platform Navigation */}
           <div className="flex items-center justify-between h-16 lg:h-20">
-            <div className="flex items-center gap-3 md:gap-6 lg:gap-8">
+            <div className="flex items-center gap-3 md:gap-5 lg:gap-7">
               {/* Brand */}
               <Link
                 to="/"
-                className="group flex min-w-[120px] items-center transition-all duration-300 hover:opacity-90 md:min-w-[146px]"
+                className="group flex min-w-[120px] items-center transition-all duration-300 hover:opacity-90 md:min-w-[144px]"
               >
                 <div className="leading-tight">
                   <span className="block text-lg font-black text-white md:text-xl">
@@ -83,26 +102,110 @@ const Navigation: React.FC = () => {
                 </div>
               </Link>
 
-              {/* Branch & Scuba Platform Links (Desktop) */}
-              <div className="hidden md:flex items-center gap-1 p-1 bg-white/5 rounded-full border border-white/5 overflow-x-auto no-scrollbar">
-                {DIVING_LOCATIONS.map((loc, index) => {
-                  const locT = t.locations.locations[index]
-                  const displayName = language === 'en' ? loc.name : locT.nameKo
-                  return (
-                    <Link
-                      key={loc.id}
-                      to={loc.path}
-                      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs lg:text-sm font-bold transition-all ${
-                        pathname === loc.path
-                          ? 'bg-parks-gold text-ocean-dark shadow-md'
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
-                      }`}
+              {/* Desktop Navigation Pill Bar */}
+              <div className="hidden md:flex items-center gap-1 p-1 bg-white/5 rounded-full border border-white/10">
+                {/* 7-Branch Booking Dropdown */}
+                <div className="relative" ref={dropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsBranchDropdownOpen((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                      currentBranch || isBranchDropdownOpen
+                        ? 'bg-parks-gold text-ocean-dark shadow-md'
+                        : 'text-white hover:bg-white/10'
+                    }`}
+                    aria-expanded={isBranchDropdownOpen}
+                    aria-haspopup="menu"
+                  >
+                    <FaMapMarkerAlt size={12} />
+                    <span>
+                      {currentBranch
+                        ? language === 'en'
+                          ? currentBranch.name
+                          : t.locations.locations[
+                              DIVING_LOCATIONS.findIndex((l) => l.id === currentBranch.id)
+                            ]?.nameKo || currentBranch.name
+                        : '7개 지점 예약'}
+                    </span>
+                    <FaChevronDown
+                      size={10}
+                      className={`transition-transform duration-200 ${isBranchDropdownOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {isBranchDropdownOpen && (
+                    <div
+                      className="absolute left-0 mt-2.5 w-72 rounded-2xl border border-white/15 bg-[#042436]/98 p-2 shadow-2xl backdrop-blur-xl z-50"
+                      role="menu"
                     >
-                      {displayName}
-                    </Link>
-                  )
-                })}
-                <div className="w-px h-5 bg-white/15 mx-1" />
+                      <div className="px-3 py-2 text-[11px] font-black uppercase tracking-wider text-parks-gold">
+                        Parks 공식 직계약 7개 지점
+                      </div>
+                      <div className="grid grid-cols-1 gap-1">
+                        {DIVING_LOCATIONS.map((loc, index) => {
+                          const locT = t.locations.locations[index]
+                          const displayName = language === 'en' ? loc.name : locT.nameKo
+                          const isActive = pathname === loc.path
+                          return (
+                            <Link
+                              key={loc.id}
+                              to={`${loc.path}?tab=tours`}
+                              role="menuitem"
+                              className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-bold transition ${
+                                isActive
+                                  ? 'bg-parks-gold text-[#053047] font-black'
+                                  : 'text-slate-100 hover:bg-white/10'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <img
+                                  src={`https://flagcdn.com/w40/${loc.icon}.png`}
+                                  alt={`${displayName} flag`}
+                                  className="h-4 w-5 rounded-sm object-cover"
+                                />
+                                <span>{displayName}</span>
+                              </span>
+                              <span
+                                className={`text-[11px] ${
+                                  isActive ? 'text-[#053047]/80' : 'text-cyan-300'
+                                }`}
+                              >
+                                투어 보기 →
+                              </span>
+                            </Link>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="w-px h-5 bg-white/15 mx-0.5" />
+
+                <Link
+                  to="/map"
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                    pathname.startsWith('/map')
+                      ? 'bg-cyan-400 text-ocean-dark shadow-md'
+                      : 'text-cyan-200 hover:bg-cyan-400/15'
+                  }`}
+                >
+                  <FaGlobeAsia size={13} />
+                  <span>월드맵</span>
+                </Link>
+
+                <Link
+                  to="/dex"
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                    pathname.startsWith('/dex')
+                      ? 'bg-emerald-400 text-ocean-dark shadow-md'
+                      : 'text-emerald-200 hover:bg-emerald-400/15'
+                  }`}
+                >
+                  <FaFish size={13} />
+                  <span>생물도감</span>
+                </Link>
+
                 <Link
                   to="/logbook"
                   className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
@@ -114,20 +217,22 @@ const Navigation: React.FC = () => {
                   <FaBookOpen size={12} />
                   <span>로그북</span>
                 </Link>
+
                 <Link
                   to="/community"
                   className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
                     pathname.startsWith('/community')
-                      ? 'bg-cyan-400 text-ocean-dark shadow-md'
-                      : 'text-cyan-300 hover:bg-cyan-400/15'
+                      ? 'bg-sky-300 text-ocean-dark shadow-md'
+                      : 'text-slate-200 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   <FaUsers size={13} />
                   <span>커뮤니티</span>
                 </Link>
+
                 <Link
                   to="/golf"
-                  className={`flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all ${
+                  className={`flex-shrink-0 hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all ${
                     pathname.startsWith('/golf')
                       ? 'bg-white/20 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -142,7 +247,7 @@ const Navigation: React.FC = () => {
             </div>
 
             {/* Right Side */}
-            <div className="flex items-center gap-1.5 md:gap-3 flex-shrink-0">
+            <div className="flex items-center gap-1.5 md:gap-2.5 flex-shrink-0">
               <div className="hidden sm:block">
                 {!isHome && (
                   <Link
@@ -157,25 +262,25 @@ const Navigation: React.FC = () => {
               {user && (
                 <Link
                   to="/photo-enhance"
-                  className={`hidden xl:flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                  className={`hidden xl:flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition ${
                     pathname === '/photo-enhance'
                       ? 'bg-parks-gold text-ocean-dark'
                       : 'bg-white/5 text-slate-200 hover:bg-white/10 hover:text-parks-gold'
                   }`}
                 >
-                  <FaMagic size={14} />
+                  <FaMagic size={13} />
                   <span>AI 사진보정</span>
                 </Link>
               )}
               <Link
                 to="/reservations"
-                className={`hidden xl:flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                className={`hidden lg:flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition ${
                   pathname === '/reservations'
                     ? 'bg-parks-gold text-ocean-dark'
                     : 'bg-white/5 text-slate-200 hover:bg-white/10 hover:text-parks-gold'
                 }`}
               >
-                <FaClipboardList size={14} />
+                <FaClipboardList size={13} />
                 <span>예약 내역</span>
               </Link>
               <Link
@@ -183,7 +288,7 @@ const Navigation: React.FC = () => {
                 className={`hidden md:flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs lg:text-sm font-bold transition ${
                   pathname === '/profile' || pathname === '/auth'
                     ? 'bg-parks-gold text-ocean-dark'
-                    : 'bg-white/5 text-slate-200 hover:bg-white/10 hover:text-parks-gold'
+                    : 'bg-white/10 text-white hover:bg-parks-gold hover:text-ocean-dark'
                 }`}
               >
                 <FaUserCircle size={15} />
@@ -225,8 +330,15 @@ const Navigation: React.FC = () => {
                 </Link>
               ))}
               <Link
-                to={`/community/${currentBranch.id}`}
+                to={`/map?spot=${currentBranch.id}`}
                 className="flex-shrink-0 flex items-center gap-2 px-4 md:px-5 py-2 rounded-lg text-xs md:text-sm font-bold text-cyan-300 hover:text-white hover:bg-white/5 transition-all"
+              >
+                <FaGlobeAsia size={14} />
+                실시간 시야·사진
+              </Link>
+              <Link
+                to={`/community/${currentBranch.id}`}
+                className="flex-shrink-0 flex items-center gap-2 px-4 md:px-5 py-2 rounded-lg text-xs md:text-sm font-bold text-slate-200 hover:text-parks-gold hover:bg-white/5 transition-all"
               >
                 <FaUsers size={14} />
                 지점 커뮤니티
@@ -249,10 +361,28 @@ const Navigation: React.FC = () => {
       `}
       >
         <div className="flex flex-col min-h-full pt-24 px-6 pb-10">
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest px-2 mb-2">
-              스쿠버다이빙 플랫폼
+              스쿠버다이빙 놀이터
             </p>
+            <Link
+              to="/map"
+              className="flex items-center justify-between p-4 text-[#053047] font-black bg-cyan-400 rounded-xl"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <FaGlobeAsia />월드 다이빙 맵 · 시야 &amp; 사진 핀
+              </span>
+              <span className="text-xs">→</span>
+            </Link>
+            <Link
+              to="/dex"
+              className="flex items-center justify-between p-4 text-emerald-200 font-black bg-emerald-500/15 rounded-xl border border-emerald-400/35"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <FaFish />해양생물 도감 (24종)
+              </span>
+              <span className="text-xs">→</span>
+            </Link>
             <Link
               to="/logbook"
               className="flex items-center justify-between p-4 text-[#053047] font-black bg-parks-gold rounded-xl"
@@ -264,7 +394,7 @@ const Navigation: React.FC = () => {
             </Link>
             <Link
               to="/community"
-              className="flex items-center justify-between p-4 text-cyan-200 font-black bg-cyan-500/15 rounded-xl border border-cyan-400/35"
+              className="flex items-center justify-between p-4 text-cyan-200 font-black bg-white/5 rounded-xl border border-white/15"
             >
               <span className="inline-flex items-center gap-2.5">
                 <FaUsers />7개 지점별 다이버 커뮤니티
@@ -273,9 +403,9 @@ const Navigation: React.FC = () => {
             </Link>
           </div>
 
-          <div className="mt-7 space-y-3">
+          <div className="mt-7 space-y-2.5">
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest px-2">
-              {t.nav.locationInfo}
+              Parks 직계약 7개 지점 바로 예약
             </p>
             {DIVING_LOCATIONS.map((loc, index) => {
               const locT = t.locations.locations[index]
@@ -283,7 +413,7 @@ const Navigation: React.FC = () => {
               return (
                 <Link
                   key={loc.id}
-                  to={loc.path}
+                  to={`${loc.path}?tab=tours`}
                   className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
                     pathname === loc.path
                       ? 'bg-parks-gold/10 border-parks-gold text-parks-gold'
@@ -298,9 +428,7 @@ const Navigation: React.FC = () => {
                     />
                     <span className="font-bold">{displayName}</span>
                   </div>
-                  <div className="text-xs opacity-50 uppercase tracking-tighter">
-                    {loc.id.replace('-', ' ')}
-                  </div>
+                  <div className="text-xs text-parks-gold font-bold">투어 예약 →</div>
                 </Link>
               )
             })}
