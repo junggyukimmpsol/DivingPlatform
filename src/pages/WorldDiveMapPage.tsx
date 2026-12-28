@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import {
   FaCamera,
   FaCommentDots,
@@ -96,6 +97,7 @@ const WorldDiveMapPage: React.FC = () => {
   )
 
   const [activeTab, setActiveTab] = useState<'photos' | 'conditions'>('photos')
+  const [mapStyle, setMapStyle] = useState<'ocean' | 'osm' | 'satellite'>('ocean')
   const [summaries, setSummaries] = useState<Record<string, SpotSummary>>({})
   const [photos, setPhotos] = useState<DiveMapPhoto[]>([])
   const [conditions, setConditions] = useState<ConditionReport[]>([])
@@ -458,16 +460,70 @@ const WorldDiveMapPage: React.FC = () => {
           <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#042436] shadow-2xl">
               <div className="h-[420px] sm:h-[520px] w-full relative z-10">
+                {/* Map Layer Switcher */}
+                <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 rounded-full bg-[#042436]/90 p-1 border border-white/20 shadow-lg backdrop-blur-md">
+                  {([
+                    { id: 'ocean', label: '해양 지형' },
+                    { id: 'osm', label: '기본 지도' },
+                    { id: 'satellite', label: '위성 뷰' },
+                  ] as const).map((layer) => (
+                    <button
+                      key={layer.id}
+                      type="button"
+                      onClick={() => setMapStyle(layer.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap ${
+                        mapStyle === layer.id
+                          ? 'bg-parks-gold text-[#053047] font-black'
+                          : 'text-slate-200 hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {layer.label}
+                    </button>
+                  ))}
+                </div>
                 <MapContainer
                   center={[selectedSpot.lat, selectedSpot.lng]}
                   zoom={4}
                   scrollWheelZoom={true}
                   className="h-full w-full"
                 >
-                  <TileLayer
-                    attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-                    url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-                  />
+                  {mapStyle === 'ocean' && (
+                    <>
+                      <TileLayer
+                        key="esri-ocean-base"
+                        attribution="Tiles &copy; Esri &mdash; GEBCO, NOAA, National Geographic"
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={13}
+                      />
+                      <TileLayer
+                        key="esri-ocean-ref"
+                        attribution=""
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={13}
+                      />
+                    </>
+                  )}
+                  {mapStyle === 'osm' && (
+                    <TileLayer
+                      key="osm-standard"
+                      attribution="&copy; OpenStreetMap contributors"
+                      url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                  )}
+                  {mapStyle === 'satellite' && (
+                    <>
+                      <TileLayer
+                        key="esri-satellite"
+                        attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                      />
+                      <TileLayer
+                        key="esri-boundaries"
+                        attribution=""
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                      />
+                    </>
+                  )}
                   <FlyToSpot spot={selectedSpot} />
                   {WORLD_DIVE_SPOTS.map((spot) => {
                     const isSelected = spot.id === selectedSpot.id

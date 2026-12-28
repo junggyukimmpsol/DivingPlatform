@@ -86,30 +86,30 @@ const Navigation: React.FC = () => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {/* Tier 1: Logo and Streamlined Platform Navigation */}
           <div className="flex items-center justify-between h-16 lg:h-20">
-            <div className="flex items-center gap-3 md:gap-5 lg:gap-7">
+            <div className="flex items-center gap-3 md:gap-4 lg:gap-6 min-w-0">
               {/* Brand */}
               <Link
                 to="/"
-                className="group flex min-w-[120px] items-center transition-all duration-300 hover:opacity-90 md:min-w-[144px]"
+                className="group flex flex-shrink-0 items-center whitespace-nowrap transition-all duration-300 hover:opacity-90"
               >
                 <div className="leading-tight">
-                  <span className="block text-lg font-black text-white md:text-xl">
+                  <span className="block text-lg font-black text-white md:text-xl whitespace-nowrap">
                     빡스로컬다이빙
                   </span>
-                  <span className="hidden text-[11px] font-bold text-parks-gold sm:block">
+                  <span className="hidden text-[11px] font-bold text-parks-gold sm:block whitespace-nowrap">
                     Scuba Diving Platform
                   </span>
                 </div>
               </Link>
 
               {/* Desktop Navigation Pill Bar */}
-              <div className="hidden md:flex items-center gap-1 p-1 bg-white/5 rounded-full border border-white/10">
+              <div className="hidden md:flex items-center gap-1 p-1 bg-white/5 rounded-full border border-white/10 flex-shrink-0">
                 {/* 7-Branch Booking Dropdown */}
-                <div className="relative" ref={dropdownRef}>
+                <div className="relative flex-shrink-0" ref={dropdownRef}>
                   <button
                     type="button"
                     onClick={() => setIsBranchDropdownOpen((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-black whitespace-nowrap flex-shrink-0 transition-all ${
                       currentBranch || isBranchDropdownOpen
                         ? 'bg-parks-gold text-ocean-dark shadow-md'
                         : 'text-white hover:bg-white/10'
@@ -117,8 +117,8 @@ const Navigation: React.FC = () => {
                     aria-expanded={isBranchDropdownOpen}
                     aria-haspopup="menu"
                   >
-                    <FaMapMarkerAlt size={12} />
-                    <span>
+                    <FaMapMarkerAlt size={12} className="flex-shrink-0" />
+                    <span className="whitespace-nowrap">
                       {currentBranch
                         ? language === 'en'
                           ? currentBranch.name
@@ -129,7 +129,7 @@ const Navigation: React.FC = () => {
                     </span>
                     <FaChevronDown
                       size={10}
-                      className={`transition-transform duration-200 ${isBranchDropdownOpen ? 'rotate-180' : ''}`}
+                      className={`flex-shrink-0 transition-transform duration-200 ${isBranchDropdownOpen ? 'rotate-180' : ''}`}
                     />
                   </button>
 
