@@ -184,19 +184,19 @@ const Navigation: React.FC = () => {
 
                 <Link
                   to="/map"
-                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black whitespace-nowrap transition-all ${
                     pathname.startsWith('/map')
                       ? 'bg-cyan-400 text-ocean-dark shadow-md'
                       : 'text-cyan-200 hover:bg-cyan-400/15'
                   }`}
                 >
                   <FaGlobeAsia size={13} />
-                  <span>월드맵</span>
+                  <span>스탬프여권</span>
                 </Link>
 
                 <Link
                   to="/dex"
-                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black whitespace-nowrap transition-all ${
                     pathname.startsWith('/dex')
                       ? 'bg-emerald-400 text-ocean-dark shadow-md'
                       : 'text-emerald-200 hover:bg-emerald-400/15'
@@ -208,7 +208,7 @@ const Navigation: React.FC = () => {
 
                 <Link
                   to="/logbook"
-                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black whitespace-nowrap transition-all ${
                     pathname.startsWith('/logbook')
                       ? 'bg-parks-gold text-ocean-dark shadow-md'
                       : 'text-parks-gold hover:bg-parks-gold/15'
@@ -220,7 +220,7 @@ const Navigation: React.FC = () => {
 
                 <Link
                   to="/community"
-                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black transition-all ${
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs lg:text-sm font-black whitespace-nowrap transition-all ${
                     pathname.startsWith('/community')
                       ? 'bg-sky-300 text-ocean-dark shadow-md'
                       : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -232,7 +232,7 @@ const Navigation: React.FC = () => {
 
                 <Link
                   to="/golf"
-                  className={`flex-shrink-0 hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
+                  className={`flex-shrink-0 hidden 2xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
                     pathname.startsWith('/golf')
                       ? 'bg-white/20 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -247,18 +247,16 @@ const Navigation: React.FC = () => {
             </div>
 
             {/* Right Side */}
-            <div className="flex items-center gap-1.5 md:gap-2.5 flex-shrink-0">
-              <div className="hidden sm:block">
-                {!isHome && (
-                  <Link
-                    to="/"
-                    className="flex items-center gap-1.5 text-sm font-bold text-slate-300 hover:text-parks-gold transition-colors"
-                  >
-                    <FaHome size={16} />
-                    <span className="hidden xl:inline">{t.nav.home}</span>
-                  </Link>
-                )}
-              </div>
+            <div className="flex items-center gap-1.5 md:gap-2 flex-shrink-0">
+              {!isHome && (
+                <Link
+                  to="/"
+                  className="hidden 2xl:flex items-center gap-1.5 text-sm font-bold text-slate-300 hover:text-parks-gold transition-colors whitespace-nowrap"
+                >
+                  <FaHome size={16} />
+                  <span>{t.nav.home}</span>
+                </Link>
+              )}
               {user && (
                 <Link
                   to="/photo-enhance"
