@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { MapContainer, TileLayer, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Tooltip, useMap } from 'react-leaflet'
+import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   FaCamera,
@@ -80,9 +81,53 @@ const todayStr = () => {
 const FlyToSpot: React.FC<{ spot: WorldDiveSpot }> = ({ spot }) => {
   const map = useMap()
   useEffect(() => {
-    map.flyTo([spot.lat, spot.lng], 5, { duration: 0.7 })
+    map.flyTo([spot.lat, spot.lng], 5, { duration: 0.65 })
   }, [map, spot.lat, spot.lng])
   return null
+}
+
+const createSpotPinIcon = (
+  spot: WorldDiveSpot,
+  isSelected: boolean,
+  summary?: SpotSummary,
+) => {
+  const shortName = spot.nameKo.split(' ')[0]
+  const totalPosts = (summary?.photoCount || 0) + (summary?.conditionCount || 0)
+  const visBadge =
+    summary?.avgVisibilityM != null
+      ? `<span style="margin-left:4px;padding:1px 5px;border-radius:9999px;background:rgba(34,211,238,0.2);color:#67e8f9;font-size:10px;font-weight:800;">${summary.avgVisibilityM}m</span>`
+      : totalPosts > 0
+        ? `<span style="margin-left:4px;padding:1px 5px;border-radius:9999px;background:rgba(255,255,255,0.16);color:#e2e8f0;font-size:10px;font-weight:800;">${totalPosts}</span>`
+        : ''
+
+  const bg = isSelected
+    ? '#fbbf24'
+    : spot.isParksBranch
+      ? '#053047'
+      : '#0f172a'
+  const textColor = isSelected ? '#053047' : '#ffffff'
+  const border = isSelected
+    ? '2px solid #ffffff'
+    : spot.isParksBranch
+      ? '2px solid #fbbf24'
+      : '1.5px solid rgba(56,189,248,0.75)'
+  const shadow = isSelected
+    ? '0 0 0 5px rgba(251,191,36,0.35), 0 8px 20px rgba(0,0,0,0.45)'
+    : '0 4px 12px rgba(0,0,0,0.4)'
+  const scale = isSelected ? 'scale(1.08)' : 'scale(1)'
+
+  return L.divIcon({
+    className: 'parks-spot-pin-wrapper',
+    html: `
+      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:9999px;background:${bg};color:${textColor};border:${border};box-shadow:${shadow};transform:${scale};white-space:nowrap;font-size:11px;font-weight:900;line-height:1.2;cursor:pointer;transition:transform 0.15s ease;">
+        <img src="https://flagcdn.com/w40/${spot.flag}.png" alt="" style="width:14px;height:14px;border-radius:9999px;object-fit:cover;flex-shrink:0;" />
+        <span>${shortName}</span>
+        ${visBadge}
+      </div>
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [38, 14],
+  })
 }
 
 const WorldDiveMapPage: React.FC = () => {
@@ -97,7 +142,7 @@ const WorldDiveMapPage: React.FC = () => {
   )
 
   const [activeTab, setActiveTab] = useState<'photos' | 'conditions'>('photos')
-  const [mapStyle, setMapStyle] = useState<'ocean' | 'osm' | 'satellite'>('ocean')
+  const [mapStyle, setMapStyle] = useState<'clean' | 'satellite'>('clean')
   const [summaries, setSummaries] = useState<Record<string, SpotSummary>>({})
   const [photos, setPhotos] = useState<DiveMapPhoto[]>([])
   const [conditions, setConditions] = useState<ConditionReport[]>([])
@@ -463,15 +508,14 @@ const WorldDiveMapPage: React.FC = () => {
                 {/* Map Layer Switcher */}
                 <div className="absolute top-3 right-3 z-[1000] flex items-center gap-1 rounded-full bg-[#042436]/90 p-1 border border-white/20 shadow-lg backdrop-blur-md">
                   {([
-                    { id: 'ocean', label: '해양 지형' },
-                    { id: 'osm', label: '기본 지도' },
+                    { id: 'clean', label: '깔끔한 지도' },
                     { id: 'satellite', label: '위성 뷰' },
                   ] as const).map((layer) => (
                     <button
                       key={layer.id}
                       type="button"
                       onClick={() => setMapStyle(layer.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap ${
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap ${
                         mapStyle === layer.id
                           ? 'bg-parks-gold text-[#053047] font-black'
                           : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -484,43 +528,35 @@ const WorldDiveMapPage: React.FC = () => {
                 <MapContainer
                   center={[selectedSpot.lat, selectedSpot.lng]}
                   zoom={4}
+                  minZoom={2}
+                  maxZoom={11}
+                  maxBounds={[[-65, -180], [75, 180]]}
+                  maxBoundsViscosity={1.0}
                   scrollWheelZoom={true}
-                  className="h-full w-full"
+                  className="h-full w-full bg-[#0a2538]"
                 >
-                  {mapStyle === 'ocean' && (
-                    <>
-                      <TileLayer
-                        key="esri-ocean-base"
-                        attribution="Tiles &copy; Esri &mdash; GEBCO, NOAA, National Geographic"
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={13}
-                      />
-                      <TileLayer
-                        key="esri-ocean-ref"
-                        attribution=""
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={13}
-                      />
-                    </>
-                  )}
-                  {mapStyle === 'osm' && (
+                  {mapStyle === 'clean' && (
                     <TileLayer
-                      key="osm-standard"
+                      key="osm-clean"
                       attribution="&copy; OpenStreetMap contributors"
                       url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      maxZoom={11}
+                      className="parks-clean-map-tiles"
                     />
                   )}
                   {mapStyle === 'satellite' && (
                     <>
                       <TileLayer
                         key="esri-satellite"
-                        attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
+                        attribution="Tiles &copy; Esri"
                         url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={11}
                       />
                       <TileLayer
                         key="esri-boundaries"
                         attribution=""
                         url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={11}
                       />
                     </>
                   )}
@@ -528,37 +564,45 @@ const WorldDiveMapPage: React.FC = () => {
                   {WORLD_DIVE_SPOTS.map((spot) => {
                     const isSelected = spot.id === selectedSpot.id
                     const sum = summaries[spot.id]
+                    const pinIcon = createSpotPinIcon(spot, isSelected, sum)
                     return (
-                      <CircleMarker
+                      <Marker
                         key={spot.id}
-                        center={[spot.lat, spot.lng]}
-                        radius={isSelected ? 13 : spot.isParksBranch ? 10 : 8}
-                        pathOptions={{
-                          color: isSelected ? '#ffffff' : spot.isParksBranch ? '#fbbf24' : '#38bdf8',
-                          weight: isSelected ? 3 : 2,
-                          fillColor: spot.isParksBranch ? '#f59e0b' : '#0ea5e9',
-                          fillOpacity: isSelected ? 0.95 : 0.8,
-                        }}
+                        position={[spot.lat, spot.lng]}
+                        icon={pinIcon}
+                        zIndexOffset={isSelected ? 1000 : spot.isParksBranch ? 500 : 100}
                         eventHandlers={{
                           click: () => selectSpot(spot.id),
                         }}
                       >
-                        <Tooltip direction="top" offset={[0, -8]} opacity={0.95}>
+                        <Tooltip direction="top" offset={[0, -14]} opacity={0.96}>
                           <div className="text-xs font-bold text-slate-900">
                             <div>
                               {spot.nameKo} {spot.isParksBranch ? '★ Parks 직계약' : ''}
                             </div>
+                            <div className="text-[11px] text-slate-600 mt-0.5">
+                              사진 {sum?.photoCount || 0}장 · 시야 리포트 {sum?.conditionCount || 0}건
+                            </div>
                             {sum && sum.avgVisibilityM != null && (
-                              <div className="text-[11px] text-cyan-700">
+                              <div className="text-[11px] text-cyan-700 font-bold">
                                 평균 시야 {sum.avgVisibilityM}m · 수온 {sum.avgWaterTempC}°C
                               </div>
                             )}
                           </div>
                         </Tooltip>
-                      </CircleMarker>
+                      </Marker>
                     )
                   })}
                 </MapContainer>
+                <style>{`
+                  .parks-clean-map-tiles {
+                    filter: saturate(0.75) brightness(0.95) contrast(1.02);
+                  }
+                  .parks-spot-pin-wrapper {
+                    background: transparent !important;
+                    border: none !important;
+                  }
+                `}</style>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 bg-[#053047] px-4 py-3 text-xs border-t border-white/10">
                 <div className="flex items-center gap-4">
