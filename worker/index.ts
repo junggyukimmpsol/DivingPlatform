@@ -3501,6 +3501,38 @@ const ensureWorldMapAndDexTables = async (env: Env) => {
       )`,
     )
     .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_point_stamps (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_cert TEXT,
+        spot_id TEXT NOT NULL,
+        point_name TEXT NOT NULL,
+        activity_type TEXT NOT NULL DEFAULT 'scuba',
+        condition_level TEXT NOT NULL DEFAULT 'clear',
+        tags TEXT,
+        dive_date TEXT NOT NULL,
+        note TEXT,
+        image_key TEXT,
+        mime_type TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_trip_votes (
+        spot_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (spot_id, user_id)
+      )`,
+    )
+    .run()
 }
 
 const handleDiveMapSummary = async (env: Env) => {
@@ -4022,6 +4054,363 @@ const handleMarineDexToggle = async (request: Request, env: Env) => {
   return json({ ok: true, ...state })
 }
 
+const VALID_ACTIVITY_TYPES = new Set(['scuba', 'skin', 'dsd'])
+const VALID_STAMP_CONDITIONS = new Set(['clear', 'normal', 'cloudy'])
+
+type DivePointStampRow = {
+  id: string
+  user_id: string
+  author_name: string
+  author_cert: string | null
+  spot_id: string
+  point_name: string
+  activity_type: string
+  condition_level: string
+  tags: string | null
+  dive_date: string
+  note: string | null
+  image_key: string | null
+  mime_type: string | null
+  created_at: string
+}
+
+const mapDiveStamp = (row: DivePointStampRow) => ({
+  id: row.id,
+  userId: row.user_id,
+  authorName: row.author_name,
+  authorCert: row.author_cert || '',
+  spotId: row.spot_id,
+  pointName: row.point_name,
+  activityType: VALID_ACTIVITY_TYPES.has(row.activity_type) ? row.activity_type : 'scuba',
+  conditionLevel: VALID_STAMP_CONDITIONS.has(row.condition_level) ? row.condition_level : 'clear',
+  tags: row.tags ? row.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+  diveDate: row.dive_date,
+  note: row.note || '',
+  imageUrl: row.image_key ? `/api/dive-passport/stamps/${encodeURIComponent(row.id)}/image` : '',
+  createdAt: row.created_at,
+})
+
+const handleDivePassportGet = async (request: Request, env: Env) => {
+  if (!env.DB) {
+    return json({
+      ok: true,
+      pointStats: {},
+      spotVotes: {},
+      myVotes: [],
+      myStamps: [],
+      leaderboard: [],
+      recentActivity: [],
+    })
+  }
+  await ensureWorldMapAndDexTables(env)
+  const userId = env.AUTH_SECRET ? await getCurrentUserId(request, env) : null
+
+  const [allStampsRes, votesRes, leaderRes, myVotesRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT * FROM dive_point_stamps
+       ORDER BY dive_date DESC, created_at DESC
+       LIMIT 300`,
+    ).all<DivePointStampRow>(),
+    env.DB.prepare('SELECT spot_id, COUNT(*) AS cnt FROM dive_trip_votes GROUP BY spot_id').all<{
+      spot_id: string
+      cnt: number
+    }>(),
+    env.DB.prepare(
+      `SELECT user_id,
+              MAX(author_name) AS author_name,
+              MAX(author_cert) AS author_cert,
+              COUNT(*) AS stamp_count,
+              COUNT(DISTINCT spot_id) AS spot_count
+       FROM dive_point_stamps
+       GROUP BY user_id
+       ORDER BY stamp_count DESC, spot_count DESC
+       LIMIT 5`,
+    ).all<{
+      user_id: string
+      author_name: string
+      author_cert: string | null
+      stamp_count: number
+      spot_count: number
+    }>(),
+    userId
+      ? env.DB.prepare('SELECT spot_id FROM dive_trip_votes WHERE user_id = ?')
+          .bind(userId)
+          .all<{ spot_id: string }>()
+      : Promise.resolve({ results: [] as { spot_id: string }[], success: true, meta: {} }),
+  ])
+
+  const allStamps = allStampsRes.results || []
+  const pointStats: Record<
+    string,
+    Record<
+      string,
+      {
+        stampCount: number
+        latestDate: string | null
+        latestCondition: string | null
+        latestTags: string[]
+        latestNote: string
+        latestActivity: string | null
+        latestImageUrl: string
+        clearCount: number
+        normalCount: number
+        cloudyCount: number
+      }
+    >
+  > = {}
+
+  for (const row of allStamps) {
+    if (!pointStats[row.spot_id]) pointStats[row.spot_id] = {}
+    const existing = pointStats[row.spot_id][row.point_name]
+    const cond = VALID_STAMP_CONDITIONS.has(row.condition_level) ? row.condition_level : 'clear'
+    if (!existing) {
+      pointStats[row.spot_id][row.point_name] = {
+        stampCount: 1,
+        latestDate: row.dive_date,
+        latestCondition: cond,
+        latestTags: row.tags ? row.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        latestNote: row.note || '',
+        latestActivity: VALID_ACTIVITY_TYPES.has(row.activity_type) ? row.activity_type : 'scuba',
+        latestImageUrl: row.image_key ? `/api/dive-passport/stamps/${encodeURIComponent(row.id)}/image` : '',
+        clearCount: cond === 'clear' ? 1 : 0,
+        normalCount: cond === 'normal' ? 1 : 0,
+        cloudyCount: cond === 'cloudy' ? 1 : 0,
+      }
+    } else {
+      existing.stampCount += 1
+      if (cond === 'clear') existing.clearCount += 1
+      else if (cond === 'normal') existing.normalCount += 1
+      else existing.cloudyCount += 1
+      if (!existing.latestImageUrl && row.image_key) {
+        existing.latestImageUrl = `/api/dive-passport/stamps/${encodeURIComponent(row.id)}/image`
+      }
+    }
+  }
+
+  const spotVotes: Record<string, number> = {}
+  for (const row of votesRes.results || []) {
+    spotVotes[row.spot_id] = Number(row.cnt || 0)
+  }
+
+  const myVotes = (myVotesRes.results || []).map((r) => r.spot_id)
+
+  let myStamps: ReturnType<typeof mapDiveStamp>[] = []
+  if (userId) {
+    const myStampsRes = await env.DB.prepare(
+      `SELECT * FROM dive_point_stamps
+       WHERE user_id = ?
+       ORDER BY dive_date DESC, created_at DESC`,
+    )
+      .bind(userId)
+      .all<DivePointStampRow>()
+    myStamps = (myStampsRes.results || []).map(mapDiveStamp)
+  }
+
+  const leaderboard = (leaderRes.results || []).map((row) => ({
+    userId: row.user_id,
+    authorName: row.author_name,
+    authorCert: row.author_cert || '',
+    stampCount: Number(row.stamp_count || 0),
+    spotCount: Number(row.spot_count || 0),
+  }))
+
+  const recentActivity = allStamps.slice(0, 8).map(mapDiveStamp)
+
+  return json({
+    ok: true,
+    pointStats,
+    spotVotes,
+    myVotes,
+    myStamps,
+    leaderboard,
+    recentActivity,
+  })
+}
+
+const handleDivePassportStamp = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const contentType = request.headers.get('content-type') || ''
+  let spotId = ''
+  let pointName = ''
+  let activityType = 'scuba'
+  let conditionLevel = 'clear'
+  let tags = ''
+  let diveDate = ''
+  let note = ''
+  let photoFile: File | null = null
+
+  if (contentType.includes('multipart/form-data')) {
+    const form = await request.formData()
+    spotId = sanitizeText(form.get('spotId')) || ''
+    pointName = sanitizeText(form.get('pointName')) || ''
+    activityType = sanitizeText(form.get('activityType')) || 'scuba'
+    conditionLevel = sanitizeText(form.get('conditionLevel')) || 'clear'
+    tags = sanitizeText(form.get('tags')) || ''
+    diveDate = sanitizeText(form.get('diveDate')) || ''
+    note = sanitizeText(form.get('note')) || ''
+    const f = form.get('photo')
+    if (f instanceof File && f.size > 0) photoFile = f
+  } else {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    spotId = String(body.spotId || '').trim()
+    pointName = String(body.pointName || '').trim()
+    activityType = String(body.activityType || 'scuba').trim()
+    conditionLevel = String(body.conditionLevel || 'clear').trim()
+    tags = Array.isArray(body.tags)
+      ? body.tags.map((t) => String(t).trim()).filter(Boolean).join(', ')
+      : String(body.tags || '').trim()
+    diveDate = String(body.diveDate || '').trim()
+    note = String(body.note || '').trim()
+  }
+
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
+    return json({ error: '유효한 바다 지역을 선택해 주세요.' }, { status: 400 })
+  }
+  if (!pointName) {
+    return json({ error: '포인트 이름을 확인해 주세요.' }, { status: 400 })
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(diveDate)) {
+    return json({ error: '날짜(YYYY-MM-DD)를 올바르게 선택해 주세요.' }, { status: 400 })
+  }
+  if (!VALID_ACTIVITY_TYPES.has(activityType)) activityType = 'scuba'
+  if (!VALID_STAMP_CONDITIONS.has(conditionLevel)) conditionLevel = 'clear'
+
+  if (photoFile) {
+    if (!photoFile.type.startsWith('image/')) {
+      return json({ error: '사진 파일만 업로드할 수 있습니다.' }, { status: 400 })
+    }
+    if (photoFile.size > MAX_DIVE_MAP_IMAGE_BYTES) {
+      return json({ error: '사진은 4MB 이하로 업로드해 주세요.' }, { status: 400 })
+    }
+  }
+
+  await ensureWorldMapAndDexTables(env)
+  const { authorName, authorCert } = await getAuthorBadge(env, userId)
+  const id = crypto.randomUUID()
+  let imageKey: string | null = null
+  let mimeType: string | null = null
+
+  if (photoFile) {
+    const ext = photoFile.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'jpg'
+    imageKey = `passport/${spotId}/${id}.${ext}`
+    mimeType = photoFile.type
+    await env.CERT_BUCKET!.put(imageKey, photoFile.stream(), {
+      httpMetadata: { contentType: photoFile.type },
+    })
+  }
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO dive_point_stamps (
+        id, user_id, author_name, author_cert, spot_id, point_name,
+        activity_type, condition_level, tags, dive_date, note, image_key, mime_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      userId,
+      authorName,
+      authorCert,
+      spotId,
+      pointName.slice(0, 80),
+      activityType,
+      conditionLevel,
+      tags ? tags.slice(0, 240) : null,
+      diveDate,
+      note ? note.slice(0, 400) : null,
+      imageKey,
+      mimeType,
+    )
+    .run()
+
+  return json({ ok: true, id }, { status: 201 })
+}
+
+const handleDivePassportStampImage = async (env: Env, stampId: string) => {
+  if (!env.DB || !env.CERT_BUCKET) return json({ error: 'Storage unavailable' }, { status: 503 })
+  await ensureWorldMapAndDexTables(env)
+
+  const row = await env
+    .DB.prepare('SELECT image_key, mime_type FROM dive_point_stamps WHERE id = ?')
+    .bind(stampId)
+    .first<{ image_key: string | null; mime_type: string | null }>()
+  if (!row || !row.image_key) return json({ error: '사진을 찾을 수 없습니다.' }, { status: 404 })
+
+  const obj = await env.CERT_BUCKET.get(row.image_key)
+  if (!obj?.body) return json({ error: '이미지 파일을 찾을 수 없습니다.' }, { status: 404 })
+
+  return new Response(obj.body, {
+    headers: {
+      'content-type': row.mime_type || obj.httpMetadata?.contentType || 'image/jpeg',
+      'cache-control': 'public, max-age=86400',
+    },
+  })
+}
+
+const handleDivePassportDeleteStamp = async (request: Request, env: Env, stampId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureWorldMapAndDexTables(env)
+  const result = await env
+    .DB!.prepare('DELETE FROM dive_point_stamps WHERE id = ? AND user_id = ?')
+    .bind(stampId, userId)
+    .run()
+
+  if (getD1Changes(result) === 0) {
+    return json({ error: '삭제할 도장을 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  return json({ ok: true })
+}
+
+const handleDivePassportVote = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const body = (await request.json().catch(() => ({}))) as { spotId?: string }
+  const spotId = String(body.spotId || '').trim()
+  if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
+    return json({ error: '유효한 바다 지역을 선택해 주세요.' }, { status: 400 })
+  }
+
+  await ensureWorldMapAndDexTables(env)
+  const existing = await env
+    .DB!.prepare('SELECT spot_id FROM dive_trip_votes WHERE spot_id = ? AND user_id = ?')
+    .bind(spotId, userId)
+    .first<{ spot_id: string }>()
+
+  let voted = false
+  if (existing) {
+    await env
+      .DB!.prepare('DELETE FROM dive_trip_votes WHERE spot_id = ? AND user_id = ?')
+      .bind(spotId, userId)
+      .run()
+    voted = false
+  } else {
+    await env
+      .DB!.prepare('INSERT INTO dive_trip_votes (spot_id, user_id) VALUES (?, ?)')
+      .bind(spotId, userId)
+      .run()
+    voted = true
+  }
+
+  const countRow = await env
+    .DB!.prepare('SELECT COUNT(*) AS cnt FROM dive_trip_votes WHERE spot_id = ?')
+    .bind(spotId)
+    .first<{ cnt: number }>()
+
+  return json({ ok: true, voted, voteCount: Number(countRow?.cnt || 0) })
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
     try {
@@ -4029,6 +4418,24 @@ export default {
 
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204 })
+      }
+
+      if (url.pathname === '/api/dive-passport' && request.method === 'GET') {
+        return handleDivePassportGet(request, env)
+      }
+      if (url.pathname === '/api/dive-passport/stamp' && request.method === 'POST') {
+        return handleDivePassportStamp(request, env)
+      }
+      const passportStampImageMatch = url.pathname.match(/^\/api\/dive-passport\/stamps\/([^/]+)\/image$/)
+      if (passportStampImageMatch && request.method === 'GET') {
+        return handleDivePassportStampImage(env, decodeURIComponent(passportStampImageMatch[1]))
+      }
+      const passportStampDeleteMatch = url.pathname.match(/^\/api\/dive-passport\/stamps\/([^/]+)$/)
+      if (passportStampDeleteMatch && request.method === 'DELETE') {
+        return handleDivePassportDeleteStamp(request, env, decodeURIComponent(passportStampDeleteMatch[1]))
+      }
+      if (url.pathname === '/api/dive-passport/vote' && request.method === 'POST') {
+        return handleDivePassportVote(request, env)
       }
 
       if (url.pathname === '/api/dive-map/summary' && request.method === 'GET') {
