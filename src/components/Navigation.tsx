@@ -232,7 +232,7 @@ const Navigation: React.FC = () => {
 
                 <Link
                   to="/golf"
-                  className={`flex-shrink-0 hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all ${
+                  className={`flex-shrink-0 hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
                     pathname.startsWith('/golf')
                       ? 'bg-white/20 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-white/5'

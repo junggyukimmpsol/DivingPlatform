@@ -461,7 +461,7 @@ const WorldDiveMapPage: React.FC = () => {
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#042436] shadow-2xl">
               <div className="h-[420px] sm:h-[520px] w-full relative z-10">
                 {/* Map Layer Switcher */}
-                <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 rounded-full bg-[#042436]/90 p-1 border border-white/20 shadow-lg backdrop-blur-md">
+                <div className="absolute top-3 right-3 z-[1000] flex items-center gap-1 rounded-full bg-[#042436]/90 p-1 border border-white/20 shadow-lg backdrop-blur-md">
                   {([
                     { id: 'ocean', label: '해양 지형' },
                     { id: 'osm', label: '기본 지도' },
