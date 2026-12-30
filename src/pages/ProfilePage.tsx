@@ -106,20 +106,36 @@ const ProfilePage: React.FC = () => {
   return (
     <div className="min-h-screen px-4 pt-28 pb-20">
       <div className="mx-auto max-w-6xl">
-        <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.25em] text-parks-gold">Diver profile</p>
             <h1 className="mt-3 text-4xl font-black text-white md:text-5xl">내 다이빙 정보</h1>
-            <p className="mt-3 text-slate-300">{user.name}님의 렌탈 장비 준비 정보입니다.</p>
+            <p className="mt-3 text-slate-300">
+              {user.name}님 환영합니다! 자격증과 장비 사이즈는 투어 예약 전에 천천히 입력해 두셔도 됩니다.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-slate-200 transition hover:border-parks-gold/50 hover:text-parks-gold"
-          >
-            <FaSignOutAlt />
-            로그아웃
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/map"
+              className="inline-flex items-center justify-center rounded-lg bg-cyan-400 px-4 py-3 text-sm font-black text-[#053047] transition hover:bg-white"
+            >
+              스탬프 여권 가기 →
+            </Link>
+            <Link
+              to="/dex"
+              className="inline-flex items-center justify-center rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-sm font-black text-emerald-200 transition hover:bg-emerald-400 hover:text-[#053047]"
+            >
+              해양생물 도감
+            </Link>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-slate-200 transition hover:border-parks-gold/50 hover:text-parks-gold"
+            >
+              <FaSignOutAlt />
+              로그아웃
+            </button>
+          </div>
         </div>
 
         <div className="mb-8 grid gap-4 md:grid-cols-3">

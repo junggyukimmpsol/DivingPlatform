@@ -3980,7 +3980,7 @@ const loadMarineDexState = async (env: Env, userId: string) => {
     .all<{ species_id: string }>()
   const manualIds = (manualRes.results || []).map((r) => r.species_id)
 
-  const [logSpecies, photoSpecies] = await Promise.all([
+  const [logSpecies, photoSpecies, stampSpecies] = await Promise.all([
     env
       .DB!.prepare('SELECT marine_life FROM dive_logs WHERE user_id = ? AND marine_life IS NOT NULL')
       .bind(userId)
@@ -3989,11 +3989,16 @@ const loadMarineDexState = async (env: Env, userId: string) => {
       .DB!.prepare('SELECT marine_life FROM dive_map_photos WHERE user_id = ? AND marine_life IS NOT NULL')
       .bind(userId)
       .all<{ marine_life: string }>(),
+    env
+      .DB!.prepare('SELECT tags, note FROM dive_point_stamps WHERE user_id = ?')
+      .bind(userId)
+      .all<{ tags: string | null; note: string | null }>(),
   ])
 
   const combinedText = [
     ...(logSpecies.results || []).map((r) => r.marine_life),
     ...(photoSpecies.results || []).map((r) => r.marine_life),
+    ...(stampSpecies.results || []).map((r) => `${r.tags || ''} ${r.note || ''}`),
   ]
     .join(' ')
     .toLowerCase()
