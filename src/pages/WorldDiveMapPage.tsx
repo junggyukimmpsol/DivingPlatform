@@ -295,7 +295,7 @@ const WorldDiveMapPage: React.FC = () => {
 
   const openStampModal = (pointName: string) => {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/map')
       return
     }
     setStampModalPoint(pointName)
@@ -382,7 +382,7 @@ const WorldDiveMapPage: React.FC = () => {
 
   const handleToggleVote = async () => {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/map')
       return
     }
     if (voteBusy) return
@@ -606,7 +606,7 @@ const WorldDiveMapPage: React.FC = () => {
                 </button>
               ) : (
                 <Link
-                  to="/auth"
+                  to="/auth?next=/map"
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-parks-gold hover:bg-white text-[#053047] font-black text-base shadow-xl transition"
                 >
                   로그인하고 도장 찍기 →

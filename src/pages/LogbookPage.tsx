@@ -251,7 +251,7 @@ const LogbookPage: React.FC = () => {
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link
-                to="/auth"
+                to="/auth?next=/logbook"
                 className="px-7 py-3.5 rounded-full bg-parks-gold hover:bg-white text-[#053047] font-black text-sm shadow-lg transition"
               >
                 로그인하고 내 로그북 시작하기 →

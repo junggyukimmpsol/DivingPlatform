@@ -30,6 +30,7 @@ const Navigation: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false)
+  const [isMobileBranchSheetOpen, setIsMobileBranchSheetOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -43,6 +44,7 @@ const Navigation: React.FC = () => {
   useEffect(() => {
     setIsMenuOpen(false)
     setIsBranchDropdownOpen(false)
+    setIsMobileBranchSheetOpen(false)
   }, [pathname])
 
   useEffect(() => {
@@ -358,7 +360,7 @@ const Navigation: React.FC = () => {
         ${isMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none translate-x-full'}
       `}
       >
-        <div className="flex flex-col min-h-full pt-24 px-6 pb-10">
+        <div className="flex flex-col min-h-full pt-24 px-6 pb-24">
           <div className="space-y-2.5">
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest px-2 mb-2">
               스쿠버다이빙 놀이터
@@ -478,6 +480,116 @@ const Navigation: React.FC = () => {
             <p className="text-xs text-slate-500 mb-1">{t.footer.companyName}</p>
             <p className="text-[10px] text-slate-600">{t.footer.allRightsReserved}</p>
           </div>
+        </div>
+      </div>
+
+      {/* Mobile 7-Branch Quick Bottom Sheet */}
+      {isMobileBranchSheetOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <button
+            type="button"
+            onClick={() => setIsMobileBranchSheetOpen(false)}
+            className="absolute inset-0 bg-black/70"
+            aria-label="지점 선택 닫기"
+          />
+          <div className="absolute bottom-16 left-0 right-0 rounded-t-3xl border-t border-parks-gold/40 bg-[#042436] p-5 pb-6 shadow-[0_-16px_40px_rgba(0,0,0,0.75)]">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-parks-gold">
+                  Parks 직계약 7개 지점
+                </p>
+                <p className="text-base font-black text-white">어느 바다로 떠나실까요?</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileBranchSheetOpen(false)}
+                className="rounded-full bg-[#07344d] p-2 text-slate-200 hover:text-white"
+                aria-label="닫기"
+              >
+                <FaTimes size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {DIVING_LOCATIONS.map((loc, index) => {
+                const locT = t.locations.locations[index]
+                const displayName = language === 'en' ? loc.name : locT.nameKo
+                const isActive = pathname === loc.path
+                return (
+                  <Link
+                    key={loc.id}
+                    to={`${loc.path}?tab=tours`}
+                    onClick={() => setIsMobileBranchSheetOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm font-black transition ${
+                      isActive
+                        ? 'bg-parks-gold text-[#053047]'
+                        : 'bg-[#07344d] text-white hover:bg-[#0b4768]'
+                    }`}
+                  >
+                    <img
+                      src={`https://flagcdn.com/w40/${loc.icon}.png`}
+                      alt={`${displayName} flag`}
+                      className="h-4 w-5 rounded-sm object-cover flex-shrink-0"
+                    />
+                    <span className="truncate">{displayName}</span>
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Fixed 4-Tab Bottom Bar */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/15 bg-[#042436]/95 backdrop-blur-xl shadow-[0_-8px_28px_rgba(0,0,0,0.45)] md:hidden"
+        role="navigation"
+        aria-label="모바일 하단 빠른 메뉴"
+      >
+        <div className="grid grid-cols-4 h-16 max-w-lg mx-auto">
+          <Link
+            to="/"
+            onClick={() => setIsMobileBranchSheetOpen(false)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-black transition ${
+              isHome && !isMobileBranchSheetOpen ? 'text-parks-gold' : 'text-slate-300'
+            }`}
+          >
+            <FaHome size={18} />
+            <span>홈</span>
+          </Link>
+          <Link
+            to="/map"
+            onClick={() => setIsMobileBranchSheetOpen(false)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-black transition ${
+              pathname.startsWith('/map') && !isMobileBranchSheetOpen
+                ? 'text-cyan-300'
+                : 'text-slate-300'
+            }`}
+          >
+            <FaGlobeAsia size={18} />
+            <span>스탬프여권</span>
+          </Link>
+          <Link
+            to="/dex"
+            onClick={() => setIsMobileBranchSheetOpen(false)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-black transition ${
+              pathname.startsWith('/dex') && !isMobileBranchSheetOpen
+                ? 'text-emerald-300'
+                : 'text-slate-300'
+            }`}
+          >
+            <FaFish size={18} />
+            <span>생물도감</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsMobileBranchSheetOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-black transition ${
+              isMobileBranchSheetOpen || currentBranch ? 'text-parks-gold' : 'text-slate-300'
+            }`}
+          >
+            <FaMapMarkerAlt size={18} />
+            <span>7개지점</span>
+          </button>
         </div>
       </div>
     </>

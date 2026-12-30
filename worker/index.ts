@@ -626,8 +626,6 @@ const deletePendingUser = async (env: Env, userId: string) => {
 const handleRegister = async (request: Request, env: Env) => {
   const setupError = requireBindings(env)
   if (setupError) return setupError
-  const emailSetupError = requireEmailBindings(env)
-  if (emailSetupError) return emailSetupError
 
   const form = await request.formData()
   const email = sanitizeText(form.get('email'))?.toLowerCase()
@@ -654,6 +652,9 @@ const handleRegister = async (request: Request, env: Env) => {
          SET name = ?,
              password_hash = ?,
              password_salt = ?,
+             email_verified_at = CURRENT_TIMESTAMP,
+             email_verification_token_hash = NULL,
+             email_verification_expires_at = NULL,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
       )
@@ -663,14 +664,18 @@ const handleRegister = async (request: Request, env: Env) => {
     const profileError = await saveProfile(env, existing.id, form)
     if (profileError) return profileError
 
-    const verificationToken = await createVerificationToken(env, existing.id)
-    const emailError = await sendVerificationEmail(request, env, email, name, verificationToken)
-    if (emailError) return emailError
-
-    return json({
-      needsEmailVerification: true,
-      message: '이미 가입 대기 중인 이메일입니다. 새 인증 링크를 다시 보냈습니다. 이메일 인증 후 로그인해주세요.',
-    })
+    const session = await signSession(existing.id, env.AUTH_SECRET!)
+    const userWithProfile = await getUserWithProfile(env, existing.id)
+    return json(
+      {
+        user: userWithProfile,
+        message: '가입이 완료되어 바로 로그인되었습니다.',
+      },
+      {
+        status: 201,
+        headers: { 'set-cookie': sessionCookie(session) },
+      },
+    )
   }
 
   const userId = crypto.randomUUID()
@@ -678,31 +683,29 @@ const handleRegister = async (request: Request, env: Env) => {
 
   await env
     .DB!.prepare(
-      'INSERT INTO users (id, email, name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO users (id, email, name, password_hash, password_salt, email_verified_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
     )
     .bind(userId, email, name, passwordHash.hash, passwordHash.salt)
     .run()
 
   const profileError = await saveProfile(env, userId, form)
   if (profileError) {
-    await deletePendingUser(env, userId)
+    await env.DB!.prepare('DELETE FROM diver_profiles WHERE user_id = ?').bind(userId).run()
+    await env.DB!.prepare('DELETE FROM users WHERE id = ?').bind(userId).run()
     return profileError
   }
 
-  const verificationToken = await createVerificationToken(env, userId)
-  const emailError = await sendVerificationEmail(request, env, email, name, verificationToken)
-  if (emailError) {
-    await deletePendingUser(env, userId)
-    return emailError
-  }
+  const session = await signSession(userId, env.AUTH_SECRET!)
+  const userWithProfile = await getUserWithProfile(env, userId)
 
   return json(
     {
-      needsEmailVerification: true,
-      message: '가입 이메일로 인증 링크를 보냈습니다. 이메일 인증 후 로그인할 수 있습니다.',
+      user: userWithProfile,
+      message: '가입이 완료되어 바로 로그인되었습니다.',
     },
     {
       status: 201,
+      headers: { 'set-cookie': sessionCookie(session) },
     },
   )
 }
@@ -783,13 +786,17 @@ const handleLogin = async (request: Request, env: Env) => {
     return json({ error: '이메일 또는 비밀번호가 올바르지 않습니다.' }, { status: 401 })
   }
   if (!user.email_verified_at) {
-    return json(
-      {
-        error: '이메일 인증이 필요합니다. 가입 시 받은 인증 메일을 확인해주세요.',
-        needsEmailVerification: true,
-      },
-      { status: 403 },
-    )
+    await env
+      .DB!.prepare(
+        `UPDATE users
+         SET email_verified_at = CURRENT_TIMESTAMP,
+             email_verification_token_hash = NULL,
+             email_verification_expires_at = NULL,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+      )
+      .bind(user.id)
+      .run()
   }
 
   const token = await signSession(user.id, env.AUTH_SECRET!)

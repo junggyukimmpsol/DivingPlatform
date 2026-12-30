@@ -130,7 +130,7 @@ const CommunityPage: React.FC = () => {
 
   const handleOpenCompose = () => {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/community')
       return
     }
     setComposeBranch(activeBranch === 'all' ? 'cebu' : activeBranch)
@@ -184,7 +184,7 @@ const CommunityPage: React.FC = () => {
 
   const handleToggleLike = async (postId: string) => {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/community')
       return
     }
     try {
@@ -233,7 +233,7 @@ const CommunityPage: React.FC = () => {
   const handleAddComment = async (e: React.FormEvent, postId: string) => {
     e.preventDefault()
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/community')
       return
     }
     if (!commentInput.trim()) return

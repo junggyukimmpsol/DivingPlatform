@@ -100,7 +100,7 @@ const MarineDexPage: React.FC = () => {
 
   const handleToggleSpecies = async (speciesId: string) => {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth?next=/dex')
       return
     }
     setTogglingId(speciesId)
@@ -171,7 +171,7 @@ const MarineDexPage: React.FC = () => {
             </div>
             {!user && (
               <Link
-                to="/auth"
+                to="/auth?next=/dex"
                 className="px-5 py-3 rounded-full bg-parks-gold hover:bg-white text-[#053047] font-black text-sm self-start sm:self-auto transition"
               >
                 로그인하고 도감 채우기 →
