@@ -135,13 +135,13 @@ const Navigation: React.FC = () => {
 
                   {isBranchDropdownOpen && (
                     <div
-                      className="absolute left-0 mt-2.5 w-72 rounded-2xl border border-white/15 bg-[#042436]/98 p-2 shadow-2xl backdrop-blur-xl z-50"
+                      className="absolute left-0 mt-2.5 w-72 rounded-2xl border border-parks-gold/40 bg-[#042436] p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)] ring-1 ring-white/10 z-[70]"
                       role="menu"
                     >
-                      <div className="px-3 py-2 text-[11px] font-black uppercase tracking-wider text-parks-gold">
+                      <div className="px-3 py-2 text-xs font-black uppercase tracking-wider text-parks-gold border-b border-white/10 mb-1.5">
                         Parks 공식 직계약 7개 지점
                       </div>
-                      <div className="grid grid-cols-1 gap-1">
+                      <div className="grid grid-cols-1 gap-1.5">
                         {DIVING_LOCATIONS.map((loc, index) => {
                           const locT = t.locations.locations[index]
                           const displayName = language === 'en' ? loc.name : locT.nameKo
@@ -154,7 +154,7 @@ const Navigation: React.FC = () => {
                               className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-bold transition ${
                                 isActive
                                   ? 'bg-parks-gold text-[#053047] font-black'
-                                  : 'text-slate-100 hover:bg-white/10'
+                                  : 'bg-[#07344d] text-white hover:bg-[#0b4768]'
                               }`}
                             >
                               <span className="flex items-center gap-2.5">
@@ -368,7 +368,7 @@ const Navigation: React.FC = () => {
               className="flex items-center justify-between p-4 text-[#053047] font-black bg-cyan-400 rounded-xl"
             >
               <span className="inline-flex items-center gap-2.5">
-                <FaGlobeAsia />월드 다이빙 맵 · 시야 &amp; 사진 핀
+                <FaGlobeAsia />스탬프 여권 · 바다 정복 지도
               </span>
               <span className="text-xs">→</span>
             </Link>
