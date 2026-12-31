@@ -3525,6 +3525,33 @@ const ensureWorldMapAndDexTables = async (env: Env) => {
         note TEXT,
         image_key TEXT,
         mime_type TEXT,
+        verification_tier TEXT NOT NULL DEFAULT 'self',
+        tour_code TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    )
+    .run()
+
+  try {
+    await env
+      .DB!.prepare("ALTER TABLE dive_point_stamps ADD COLUMN verification_tier TEXT NOT NULL DEFAULT 'self'")
+      .run()
+  } catch {
+    // column already exists
+  }
+  try {
+    await env.DB!.prepare('ALTER TABLE dive_point_stamps ADD COLUMN tour_code TEXT').run()
+  } catch {
+    // column already exists
+  }
+
+  await env
+    .DB!.prepare(
+      `CREATE TABLE IF NOT EXISTS dive_tour_codes (
+        code TEXT PRIMARY KEY,
+        spot_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        expires_at TEXT,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`,
     )
@@ -4069,6 +4096,39 @@ const handleMarineDexToggle = async (request: Request, env: Env) => {
 const VALID_ACTIVITY_TYPES = new Set(['scuba', 'skin', 'dsd'])
 const VALID_STAMP_CONDITIONS = new Set(['clear', 'normal', 'cloudy'])
 
+const OFFICIAL_BRANCH_TOUR_CODES: Record<string, string[]> = {
+  cebu: ['PARKSCEBU', 'CEBU2026', 'CEBU26'],
+  bohol: ['PARKSBOHOL', 'BOHOL2026', 'BOHOL26'],
+  'kota-kinabalu': ['PARKSKK', 'KK2026', 'KOTA26'],
+  bali: ['PARKSBALI', 'BALI2026', 'BALI26'],
+  'nha-trang': ['PARKSNHATRANG', 'NHATRANG26', 'NHA26'],
+  'phu-quoc': ['PARKSPHUQUOC', 'PHUQUOC26', 'PHU26'],
+  phuket: ['PARKSPHUKET', 'PHUKET2026', 'PHUKET26'],
+}
+
+const UNIVERSAL_TOUR_CODES = new Set(['PARKSTOUR', 'PARKS2026', 'PARKS26'])
+
+const normalizeTourCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+const verifyOfficialTourCode = async (env: Env, spotId: string, rawCode: string) => {
+  const normalized = normalizeTourCode(rawCode)
+  if (!normalized) return { valid: false, normalized: '' }
+  if (UNIVERSAL_TOUR_CODES.has(normalized)) return { valid: true, normalized }
+  const branchCodes = OFFICIAL_BRANCH_TOUR_CODES[spotId] || []
+  if (branchCodes.includes(normalized)) return { valid: true, normalized }
+
+  const dbCode = await env
+    .DB!.prepare('SELECT code, spot_id, expires_at FROM dive_tour_codes WHERE code = ?')
+    .bind(normalized)
+    .first<{ code: string; spot_id: string; expires_at: string | null }>()
+  if (dbCode) {
+    const spotMatches = dbCode.spot_id === 'all' || dbCode.spot_id === spotId
+    const notExpired = !dbCode.expires_at || new Date(dbCode.expires_at).getTime() >= Date.now()
+    if (spotMatches && notExpired) return { valid: true, normalized }
+  }
+  return { valid: false, normalized }
+}
+
 type DivePointStampRow = {
   id: string
   user_id: string
@@ -4083,7 +4143,15 @@ type DivePointStampRow = {
   note: string | null
   image_key: string | null
   mime_type: string | null
+  verification_tier?: string | null
+  tour_code?: string | null
   created_at: string
+}
+
+const resolveStampTier = (row: DivePointStampRow): 'self' | 'photo' | 'official' => {
+  if (row.verification_tier === 'official') return 'official'
+  if (row.verification_tier === 'photo' || Boolean(row.image_key)) return 'photo'
+  return 'self'
 }
 
 const mapDiveStamp = (row: DivePointStampRow) => ({
@@ -4099,6 +4167,8 @@ const mapDiveStamp = (row: DivePointStampRow) => ({
   diveDate: row.dive_date,
   note: row.note || '',
   imageUrl: row.image_key ? `/api/dive-passport/stamps/${encodeURIComponent(row.id)}/image` : '',
+  verificationTier: resolveStampTier(row),
+  tourCode: row.tour_code || '',
   createdAt: row.created_at,
 })
 
@@ -4132,10 +4202,11 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
               MAX(author_name) AS author_name,
               MAX(author_cert) AS author_cert,
               COUNT(*) AS stamp_count,
-              COUNT(DISTINCT spot_id) AS spot_count
+              COUNT(DISTINCT spot_id) AS spot_count,
+              SUM(CASE WHEN verification_tier = 'official' THEN 1 ELSE 0 END) AS official_count
        FROM dive_point_stamps
        GROUP BY user_id
-       ORDER BY stamp_count DESC, spot_count DESC
+       ORDER BY official_count DESC, stamp_count DESC, spot_count DESC
        LIMIT 5`,
     ).all<{
       user_id: string
@@ -4143,6 +4214,7 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
       author_cert: string | null
       stamp_count: number
       spot_count: number
+      official_count: number
     }>(),
     userId
       ? env.DB.prepare('SELECT spot_id FROM dive_trip_votes WHERE user_id = ?')
@@ -4158,6 +4230,8 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
       string,
       {
         stampCount: number
+        officialCount: number
+        photoCount: number
         latestDate: string | null
         latestCondition: string | null
         latestTags: string[]
@@ -4175,9 +4249,12 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
     if (!pointStats[row.spot_id]) pointStats[row.spot_id] = {}
     const existing = pointStats[row.spot_id][row.point_name]
     const cond = VALID_STAMP_CONDITIONS.has(row.condition_level) ? row.condition_level : 'clear'
+    const tier = resolveStampTier(row)
     if (!existing) {
       pointStats[row.spot_id][row.point_name] = {
         stampCount: 1,
+        officialCount: tier === 'official' ? 1 : 0,
+        photoCount: tier === 'photo' ? 1 : 0,
         latestDate: row.dive_date,
         latestCondition: cond,
         latestTags: row.tags ? row.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
@@ -4190,6 +4267,8 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
       }
     } else {
       existing.stampCount += 1
+      if (tier === 'official') existing.officialCount += 1
+      else if (tier === 'photo') existing.photoCount += 1
       if (cond === 'clear') existing.clearCount += 1
       else if (cond === 'normal') existing.normalCount += 1
       else existing.cloudyCount += 1
@@ -4224,6 +4303,7 @@ const handleDivePassportGet = async (request: Request, env: Env) => {
     authorCert: row.author_cert || '',
     stampCount: Number(row.stamp_count || 0),
     spotCount: Number(row.spot_count || 0),
+    officialCount: Number(row.official_count || 0),
   }))
 
   const recentActivity = allStamps.slice(0, 8).map(mapDiveStamp)
@@ -4253,6 +4333,7 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
   let tags = ''
   let diveDate = ''
   let note = ''
+  let rawTourCode = ''
   let photoFile: File | null = null
 
   if (contentType.includes('multipart/form-data')) {
@@ -4264,6 +4345,7 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
     tags = sanitizeText(form.get('tags')) || ''
     diveDate = sanitizeText(form.get('diveDate')) || ''
     note = sanitizeText(form.get('note')) || ''
+    rawTourCode = sanitizeText(form.get('tourCode')) || ''
     const f = form.get('photo')
     if (f instanceof File && f.size > 0) photoFile = f
   } else {
@@ -4277,6 +4359,7 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
       : String(body.tags || '').trim()
     diveDate = String(body.diveDate || '').trim()
     note = String(body.note || '').trim()
+    rawTourCode = String(body.tourCode || '').trim()
   }
 
   if (!VALID_WORLD_MAP_SPOTS.has(spotId)) {
@@ -4301,6 +4384,25 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
   }
 
   await ensureWorldMapAndDexTables(env)
+
+  let verificationTier: 'self' | 'photo' | 'official' = photoFile ? 'photo' : 'self'
+  let verifiedTourCode: string | null = null
+
+  if (rawTourCode) {
+    const checked = await verifyOfficialTourCode(env, spotId, rawTourCode)
+    if (!checked.valid) {
+      return json(
+        {
+          error:
+            '유효하지 않은 공식 투어 코드입니다. 코드를 다시 확인하거나 비워두고 일반/포토 인증으로 찍어주세요.',
+        },
+        { status: 400 },
+      )
+    }
+    verificationTier = 'official'
+    verifiedTourCode = checked.normalized
+  }
+
   const { authorName, authorCert } = await getAuthorBadge(env, userId)
   const id = crypto.randomUUID()
   let imageKey: string | null = null
@@ -4319,8 +4421,9 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
     .DB!.prepare(
       `INSERT INTO dive_point_stamps (
         id, user_id, author_name, author_cert, spot_id, point_name,
-        activity_type, condition_level, tags, dive_date, note, image_key, mime_type
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        activity_type, condition_level, tags, dive_date, note, image_key, mime_type,
+        verification_tier, tour_code
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -4336,10 +4439,12 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
       note ? note.slice(0, 400) : null,
       imageKey,
       mimeType,
+      verificationTier,
+      verifiedTourCode,
     )
     .run()
 
-  return json({ ok: true, id }, { status: 201 })
+  return json({ ok: true, id, verificationTier }, { status: 201 })
 }
 
 const handleDivePassportStampImage = async (env: Env, stampId: string) => {

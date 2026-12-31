@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   FaAward,
   FaCamera,
   FaCheckCircle,
+  FaCrown,
   FaDownload,
   FaFish,
   FaPassport,
   FaPlaneDeparture,
+  FaQrcode,
   FaShieldAlt,
   FaTimes,
   FaTrash,
@@ -18,6 +20,7 @@ import { WORLD_DIVE_SPOTS } from '../data/worldDiveSpots'
 
 type ActivityType = 'scuba' | 'skin' | 'dsd'
 type StampCondition = 'clear' | 'normal' | 'cloudy'
+type VerificationTier = 'self' | 'photo' | 'official'
 
 interface DivePointStamp {
   id: string
@@ -32,11 +35,15 @@ interface DivePointStamp {
   diveDate: string
   note: string
   imageUrl: string
+  verificationTier?: VerificationTier
+  tourCode?: string
   createdAt: string
 }
 
 interface PointStat {
   stampCount: number
+  officialCount?: number
+  photoCount?: number
   latestDate: string | null
   latestCondition: StampCondition | null
   latestTags: string[]
@@ -54,6 +61,43 @@ interface LeaderboardEntry {
   authorCert: string
   stampCount: number
   spotCount: number
+  officialCount?: number
+}
+
+const getStampTier = (stamp: DivePointStamp): VerificationTier => {
+  if (stamp.verificationTier === 'official') return 'official'
+  if (stamp.verificationTier === 'photo' || Boolean(stamp.imageUrl)) return 'photo'
+  return 'self'
+}
+
+const getHighestTier = (stamps: DivePointStamp[]): VerificationTier => {
+  if (stamps.some((s) => getStampTier(s) === 'official')) return 'official'
+  if (stamps.some((s) => getStampTier(s) === 'photo')) return 'photo'
+  return 'self'
+}
+
+const TIER_META: Record<
+  VerificationTier,
+  { label: string; shortLabel: string; emoji: string; badgeClass: string }
+> = {
+  official: {
+    label: 'Parks 공식 골드',
+    shortLabel: '공식 골드',
+    emoji: '👑',
+    badgeClass: 'bg-parks-gold text-[#053047] border-parks-gold font-black',
+  },
+  photo: {
+    label: '포토 인증',
+    shortLabel: '포토 인증',
+    emoji: '📷',
+    badgeClass: 'bg-emerald-400/20 text-emerald-200 border-emerald-400/50 font-black',
+  },
+  self: {
+    label: '추억 도장',
+    shortLabel: '추억 도장',
+    emoji: '🌊',
+    badgeClass: 'bg-cyan-400/15 text-cyan-200 border-cyan-400/40 font-bold',
+  },
 }
 
 interface PassportData {
@@ -169,9 +213,15 @@ const drawRoundedRect = (
 const WorldDiveMapPage: React.FC = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const initialSpotId = searchParams.get('spot') || 'cebu'
+  const urlTourCode = (searchParams.get('code') || '').trim().toUpperCase()
+  const urlPointParam = (searchParams.get('point') || '').trim()
+  const autoOpenedRef = useRef(false)
+  const authNextPath = `/auth?next=${encodeURIComponent(location.pathname + location.search)}`
+
   const selectedSpot = useMemo(
     () => WORLD_DIVE_SPOTS.find((s) => s.id === initialSpotId) || WORLD_DIVE_SPOTS[0],
     [initialSpotId],
@@ -190,13 +240,16 @@ const WorldDiveMapPage: React.FC = () => {
   const [stampTags, setStampTags] = useState<string[]>([])
   const [stampDate, setStampDate] = useState(todayStr())
   const [stampNote, setStampNote] = useState('')
+  const [stampTourCode, setStampTourCode] = useState(urlTourCode)
   const [stampPhotoFile, setStampPhotoFile] = useState<File | null>(null)
   const [stampPhotoPreview, setStampPhotoPreview] = useState<string | null>(null)
   const [stampSubmitting, setStampSubmitting] = useState(false)
   const [stampError, setStampError] = useState<string | null>(null)
 
   const selectSpot = (spotId: string) => {
-    setSearchParams({ spot: spotId })
+    const nextParams: Record<string, string> = { spot: spotId }
+    if (urlTourCode && spotId === initialSpotId) nextParams.code = urlTourCode
+    setSearchParams(nextParams)
   }
 
   const fetchPassport = async () => {
@@ -263,6 +316,10 @@ const WorldDiveMapPage: React.FC = () => {
   )
 
   const myTotalStamps = passport.myStamps.length
+  const myOfficialCount = useMemo(
+    () => passport.myStamps.filter((s) => getStampTier(s) === 'official').length,
+    [passport.myStamps],
+  )
   const diverRank = getDiverTitle(myTotalStamps)
 
   const masteredRegionCount = useMemo(() => {
@@ -295,7 +352,7 @@ const WorldDiveMapPage: React.FC = () => {
 
   const openStampModal = (pointName: string) => {
     if (!user) {
-      navigate('/auth?next=/map')
+      navigate(authNextPath)
       return
     }
     setStampModalPoint(pointName)
@@ -304,9 +361,20 @@ const WorldDiveMapPage: React.FC = () => {
     setStampTags([])
     setStampDate(todayStr())
     setStampNote('')
+    setStampTourCode(urlTourCode)
     setStampPhotoFile(null)
     setStampError(null)
   }
+
+  useEffect(() => {
+    if (!autoOpenedRef.current && user && urlPointParam) {
+      const matchedPoint = selectedSpot.signaturePoints.find((pt) => pt === urlPointParam)
+      if (matchedPoint) {
+        autoOpenedRef.current = true
+        openStampModal(matchedPoint)
+      }
+    }
+  }, [user, urlPointParam, selectedSpot.id])
 
   const toggleHighlightChip = (tag: string) => {
     setStampTags((prev) =>
@@ -321,6 +389,7 @@ const WorldDiveMapPage: React.FC = () => {
     setStampError(null)
     try {
       let res: Response
+      const cleanTourCode = stampTourCode.trim().toUpperCase()
       if (stampPhotoFile) {
         const form = new FormData()
         form.append('spotId', selectedSpot.id)
@@ -330,6 +399,7 @@ const WorldDiveMapPage: React.FC = () => {
         form.append('tags', stampTags.join(', '))
         form.append('diveDate', stampDate)
         if (stampNote.trim()) form.append('note', stampNote.trim())
+        if (cleanTourCode) form.append('tourCode', cleanTourCode)
         form.append('photo', stampPhotoFile)
         res = await fetch('/api/dive-passport/stamp', {
           method: 'POST',
@@ -349,17 +419,29 @@ const WorldDiveMapPage: React.FC = () => {
             tags: stampTags,
             diveDate: stampDate,
             note: stampNote.trim(),
+            tourCode: cleanTourCode,
           }),
         })
       }
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string
+        verificationTier?: VerificationTier
+      }
       if (!res.ok) {
         setStampError(data.error || '도장 인증에 실패했습니다.')
       } else {
         const stampedName = stampModalPoint
+        const earnedTier =
+          data.verificationTier || (cleanTourCode ? 'official' : stampPhotoFile ? 'photo' : 'self')
         setStampModalPoint(null)
-        setPassportMessage(`🎉 [${stampedName}] 도장깨기 인증이 쾅! 찍혔습니다.`)
-        setTimeout(() => setPassportMessage(null), 4000)
+        setPassportMessage(
+          earnedTier === 'official'
+            ? `👑 [${stampedName}] Parks 공식 골드 도장이 쾅! 찍혔습니다.`
+            : earnedTier === 'photo'
+              ? `📷 [${stampedName}] 포토 인증 도장이 쾅! 찍혔습니다.`
+              : `🎉 [${stampedName}] 추억 도장이 쾅! 찍혔습니다.`,
+        )
+        setTimeout(() => setPassportMessage(null), 4500)
         await fetchPassport()
       }
     } catch {
@@ -382,7 +464,7 @@ const WorldDiveMapPage: React.FC = () => {
 
   const handleToggleVote = async () => {
     if (!user) {
-      navigate('/auth?next=/map')
+      navigate(authNextPath)
       return
     }
     if (voteBusy) return
@@ -470,7 +552,7 @@ const WorldDiveMapPage: React.FC = () => {
     ctx.fillStyle = '#bae6fd'
     ctx.font = '600 24px sans-serif'
     ctx.fillText(
-      `누적 도장 ${myTotalStamps}개  ·  Parks 7대 바다 ${stampedParksBranchCount}/7  ·  정복 완료 지역 ${masteredRegionCount}곳`,
+      `누적 ${myTotalStamps}개  ·  공식 골드 ${myOfficialCount}개  ·  Parks 7대 바다 ${stampedParksBranchCount}/7`,
       480,
       405,
     )
@@ -574,6 +656,24 @@ const WorldDiveMapPage: React.FC = () => {
           </div>
         )}
 
+        {/* QR / Tour Code Auto-Applied Banner */}
+        {urlTourCode && (
+          <div className="rounded-2xl border-2 border-parks-gold bg-parks-gold/20 px-5 py-4 text-sm sm:text-base font-black text-amber-100 shadow-lg flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <FaQrcode className="text-parks-gold flex-shrink-0" size={18} />
+              공식 투어 코드 [{urlTourCode}]가 자동 적용되었습니다! 아래 포인트를 눌러 👑 공식 골드 도장을 찍어보세요.
+            </span>
+            {!user && (
+              <Link
+                to={authNextPath}
+                className="rounded-xl bg-parks-gold px-4 py-2 text-xs sm:text-sm font-black text-[#053047] hover:bg-white transition"
+              >
+                3초 로그인하고 바로 찍기 →
+              </Link>
+            )}
+          </div>
+        )}
+
         {/* 1. My Passport Summary Dashboard */}
         <section className="rounded-3xl border-2 border-parks-gold/40 bg-gradient-to-br from-[#053047] via-[#042436] to-[#073b56] p-6 sm:p-8 shadow-2xl">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
@@ -606,7 +706,7 @@ const WorldDiveMapPage: React.FC = () => {
                 </button>
               ) : (
                 <Link
-                  to="/auth?next=/map"
+                  to={authNextPath}
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-parks-gold hover:bg-white text-[#053047] font-black text-base shadow-xl transition"
                 >
                   로그인하고 도장 찍기 →
@@ -615,10 +715,17 @@ const WorldDiveMapPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-3 gap-3 sm:gap-5">
+          <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="rounded-2xl bg-[#021c2b]/80 border border-parks-gold/40 p-4 sm:p-5 text-center">
+              <p className="text-xs sm:text-sm font-bold text-parks-gold">👑 공식 골드 도장</p>
+              <p className="mt-1.5 text-2xl sm:text-4xl font-black text-parks-gold">
+                {myOfficialCount}
+                <span className="text-base sm:text-xl text-amber-200/80 font-bold"> 개</span>
+              </p>
+            </div>
             <div className="rounded-2xl bg-[#021c2b]/80 border border-white/10 p-4 sm:p-5 text-center">
               <p className="text-xs sm:text-sm font-bold text-cyan-200/85">Parks 7대 바다</p>
-              <p className="mt-1.5 text-2xl sm:text-4xl font-black text-parks-gold">
+              <p className="mt-1.5 text-2xl sm:text-4xl font-black text-white">
                 {stampedParksBranchCount}
                 <span className="text-base sm:text-xl text-slate-300 font-bold"> / 7</span>
               </p>
@@ -636,6 +743,31 @@ const WorldDiveMapPage: React.FC = () => {
                 {masteredRegionCount}
                 <span className="text-base sm:text-xl text-slate-300 font-bold"> 곳</span>
               </p>
+            </div>
+          </div>
+
+          {/* 3-Tier Stamp Verification Legend */}
+          <div className="mt-4 grid sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+            <div className="flex items-center gap-2.5 rounded-xl bg-cyan-400/10 border border-cyan-400/25 px-3.5 py-2.5">
+              <span className="text-lg">🌊</span>
+              <div>
+                <p className="font-black text-cyan-200">1단계 · 추억 도장</p>
+                <p className="text-[11px] text-slate-300">사진 없이 10초 만에 셀프 인증</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-xl bg-emerald-400/10 border border-emerald-400/30 px-3.5 py-2.5">
+              <span className="text-lg">📷</span>
+              <div>
+                <p className="font-black text-emerald-200">2단계 · 포토 인증</p>
+                <p className="text-[11px] text-slate-300">수중·보트 사진 1장 첨부 시 자동 승격</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-xl bg-parks-gold/15 border border-parks-gold/45 px-3.5 py-2.5">
+              <span className="text-lg">👑</span>
+              <div>
+                <p className="font-black text-parks-gold">3단계 · Parks 공식 골드</p>
+                <p className="text-[11px] text-amber-100/90">현장 QR·투어코드 인증 (할인·혜택 기준)</p>
+              </div>
             </div>
           </div>
         </section>
@@ -983,7 +1115,10 @@ const WorldDiveMapPage: React.FC = () => {
               {selectedSpot.signaturePoints.map((pointName) => {
                 const myPointStamps = selectedSpotMyPoints[pointName] || []
                 const isStamped = myPointStamps.length > 0
+                const highestTier = isStamped ? getHighestTier(myPointStamps) : null
+                const highestTierMeta = highestTier ? TIER_META[highestTier] : null
                 const myLatest = myPointStamps[0]
+                const myLatestTier = myLatest ? getStampTier(myLatest) : 'self'
                 const stat = passport.pointStats[selectedSpot.id]?.[pointName]
                 const latestCond = stat?.latestCondition
                   ? CONDITION_OPTIONS.find((c) => c.id === stat.latestCondition)
@@ -1000,15 +1135,29 @@ const WorldDiveMapPage: React.FC = () => {
                   <article
                     key={pointName}
                     className={`relative overflow-hidden rounded-3xl border-2 p-6 transition shadow-xl flex flex-col justify-between gap-5 ${
-                      isStamped
-                        ? 'bg-gradient-to-br from-[#073a54] to-[#042436] border-parks-gold'
-                        : 'bg-[#053047] border-dashed border-white/25 hover:border-cyan-300/60'
+                      highestTier === 'official'
+                        ? 'bg-gradient-to-br from-[#093e59] to-[#042436] border-parks-gold shadow-[0_0_24px_rgba(251,191,36,0.2)]'
+                        : highestTier === 'photo'
+                          ? 'bg-gradient-to-br from-[#073a54] to-[#042436] border-emerald-400/80'
+                          : isStamped
+                            ? 'bg-gradient-to-br from-[#073a54] to-[#042436] border-cyan-400/70'
+                            : 'bg-[#053047] border-dashed border-white/25 hover:border-cyan-300/60'
                     }`}
                   >
-                    {isStamped && (
-                      <div className="absolute top-4 right-4 rotate-12 rounded-full border-4 border-parks-gold bg-parks-gold/15 w-20 h-20 flex flex-col items-center justify-center text-parks-gold shadow-lg pointer-events-none">
-                        <span className="text-[10px] font-black tracking-wider">STAMPED</span>
-                        <span className="text-xs font-black">정복 완료</span>
+                    {isStamped && highestTierMeta && (
+                      <div
+                        className={`absolute top-4 right-4 rotate-12 rounded-full border-4 w-20 h-20 flex flex-col items-center justify-center shadow-lg pointer-events-none ${
+                          highestTier === 'official'
+                            ? 'border-parks-gold bg-parks-gold/20 text-parks-gold'
+                            : highestTier === 'photo'
+                              ? 'border-emerald-400 bg-emerald-400/15 text-emerald-200'
+                              : 'border-cyan-300 bg-cyan-400/15 text-cyan-200'
+                        }`}
+                      >
+                        <span className="text-xs leading-none">{highestTierMeta.emoji}</span>
+                        <span className="text-[11px] font-black mt-0.5">
+                          {highestTierMeta.shortLabel}
+                        </span>
                         <span className="text-[10px] font-bold">
                           {shortDate(myLatest.diveDate)}
                         </span>
@@ -1019,12 +1168,22 @@ const WorldDiveMapPage: React.FC = () => {
                       <div className="flex items-start gap-3 pr-20">
                         <div
                           className={`flex-shrink-0 w-11 h-11 rounded-2xl flex items-center justify-center text-xl font-black ${
-                            isStamped
+                            highestTier === 'official'
                               ? 'bg-parks-gold text-[#053047]'
-                              : 'bg-white/10 text-slate-300'
+                              : highestTier === 'photo'
+                                ? 'bg-emerald-400 text-[#053047]'
+                                : isStamped
+                                  ? 'bg-cyan-400 text-[#053047]'
+                                  : 'bg-white/10 text-slate-300'
                           }`}
                         >
-                          {isStamped ? <FaCheckCircle /> : '○'}
+                          {highestTier === 'official' ? (
+                            <FaCrown />
+                          ) : isStamped ? (
+                            <FaCheckCircle />
+                          ) : (
+                            '○'
+                          )}
                         </div>
                         <div>
                           <h3 className="text-xl sm:text-2xl font-black text-white leading-snug">
@@ -1032,7 +1191,7 @@ const WorldDiveMapPage: React.FC = () => {
                           </h3>
                           <p className="mt-1 text-sm font-bold text-cyan-200/85">
                             {stat
-                              ? `멤버 인증 ${stat.stampCount}명 · 최근 ${shortDate(stat.latestDate)}`
+                              ? `멤버 인증 ${stat.stampCount}명${stat.officialCount ? ` (👑 공식 ${stat.officialCount})` : ''} · 최근 ${shortDate(stat.latestDate)}`
                               : '아직 인증 전 · 첫 번째 도장의 주인공이 되어보세요!'}
                           </p>
                         </div>
@@ -1051,10 +1210,16 @@ const WorldDiveMapPage: React.FC = () => {
 
                       {isStamped && myLatest && (
                         <div className="rounded-2xl bg-parks-gold/15 border border-parks-gold/35 p-4 space-y-2">
-                          <div className="flex items-center justify-between text-xs sm:text-sm">
-                            <span className="font-black text-parks-gold">
-                              내 기록 ({myLatest.diveDate}) · {myActivity?.emoji}{' '}
-                              {myActivity?.shortLabel}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs sm:text-sm">
+                            <span className="inline-flex items-center gap-1.5 font-black text-parks-gold">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[11px] ${TIER_META[myLatestTier].badgeClass}`}
+                              >
+                                {TIER_META[myLatestTier].emoji} {TIER_META[myLatestTier].shortLabel}
+                              </span>
+                              <span>
+                                {myLatest.diveDate} · {myActivity?.emoji} {myActivity?.shortLabel}
+                              </span>
                             </span>
                             <button
                               type="button"
@@ -1168,6 +1333,11 @@ const WorldDiveMapPage: React.FC = () => {
                       )}
                     </div>
                     <div className="text-right font-black text-parks-gold">
+                      {entry.officialCount ? (
+                        <span className="mr-1.5 rounded-full bg-parks-gold px-2 py-0.5 text-[11px] text-[#053047]">
+                          👑 {entry.officialCount}
+                        </span>
+                      ) : null}
                       {entry.stampCount}개{' '}
                       <span className="text-xs text-slate-300 font-bold">
                         ({entry.spotCount}개 바다)
@@ -1249,8 +1419,28 @@ const WorldDiveMapPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="mt-4 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 px-4 py-3 text-sm font-bold text-cyan-100">
-              💡 예전에 다녀온 바다도 <strong>추억 도장 OK!</strong> 사진이 없어도 바로 찍을 수 있어요.
+            <div
+              className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                stampTourCode.trim()
+                  ? 'bg-parks-gold/20 border-parks-gold/60 text-amber-100'
+                  : stampPhotoFile
+                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-100'
+                    : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-100'
+              }`}
+            >
+              {stampTourCode.trim() ? (
+                <span>
+                  👑 <strong>Parks 공식 골드 도장</strong>으로 인증됩니다! (할인·혜택 실적 반영)
+                </span>
+              ) : stampPhotoFile ? (
+                <span>
+                  📷 <strong>포토 인증 도장</strong>으로 승격됩니다! (공식 투어 코드 입력 시 골드)
+                </span>
+              ) : (
+                <span>
+                  🌊 <strong>추억 도장</strong> (사진 1장 올리면 📷 포토 인증 · 현장 코드 입력 시 👑 공식 골드)
+                </span>
+              )}
             </div>
 
             <form onSubmit={handleStampSubmit} className="mt-5 space-y-5">
@@ -1382,6 +1572,22 @@ const WorldDiveMapPage: React.FC = () => {
 
               <div>
                 <label className="block text-sm font-black text-white mb-1.5">
+                  6. 공식 투어 코드 (Parks 지점 · 정기투어 전용, 선택)
+                </label>
+                <input
+                  type="text"
+                  value={stampTourCode}
+                  onChange={(e) => setStampTourCode(e.target.value.toUpperCase())}
+                  placeholder="예: CEBU26 (없으면 비워두세요)"
+                  className="w-full rounded-2xl border border-parks-gold/40 bg-parks-gold/10 px-4 py-3 text-base font-black tracking-wider text-parks-gold placeholder-slate-400 focus:border-parks-gold focus:outline-none uppercase"
+                />
+                <p className="mt-1.5 text-xs text-cyan-100/75">
+                  현지 강사님이나 단톡방에서 받은 코드를 입력하면 👑 Parks 공식 골드 도장으로 찍힙니다.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-black text-white mb-1.5">
                   한 줄 소감 (선택)
                 </label>
                 <input
@@ -1412,7 +1618,13 @@ const WorldDiveMapPage: React.FC = () => {
                   disabled={stampSubmitting}
                   className="flex-1 py-4 rounded-2xl bg-parks-gold hover:bg-white disabled:opacity-60 text-[#053047] font-black text-lg shadow-xl transition"
                 >
-                  {stampSubmitting ? '도장 찍는 중...' : '도장 쾅! 찍기'}
+                  {stampSubmitting
+                    ? '도장 찍는 중...'
+                    : stampTourCode.trim()
+                      ? '👑 공식 골드 도장 쾅!'
+                      : stampPhotoFile
+                        ? '📷 포토 인증 도장 쾅!'
+                        : '도장 쾅! 찍기'}
                 </button>
               </div>
             </form>
