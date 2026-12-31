@@ -358,7 +358,7 @@ const WorldDiveMapPage: React.FC = () => {
       } else {
         const stampedName = stampModalPoint
         setStampModalPoint(null)
-        setPassportMessage(`🎉 [${stampedName}] 도장이 여권에 쾅! 찍혔습니다.`)
+        setPassportMessage(`🎉 [${stampedName}] 도장깨기 인증이 쾅! 찍혔습니다.`)
         setTimeout(() => setPassportMessage(null), 4000)
         await fetchPassport()
       }
@@ -445,7 +445,7 @@ const WorldDiveMapPage: React.FC = () => {
     ctx.fillStyle = '#fbbf24'
     ctx.font = 'bold 26px sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('PARKS LOCAL DIVING · 공식 다이빙 여권', 480, 128)
+    ctx.fillText('PARKS LOCAL DIVING · 다이빙 도장깨기 인증서', 480, 128)
 
     ctx.fillStyle = '#e0f2fe'
     ctx.font = '600 22px sans-serif'
@@ -458,7 +458,7 @@ const WorldDiveMapPage: React.FC = () => {
     ctx.lineWidth = 2
     ctx.stroke()
 
-    const displayName = user?.name ? `${user.name} 다이버` : '나의 다이빙 여권'
+    const displayName = user?.name ? `${user.name} 다이버` : '나의 다이빙 도장깨기'
     ctx.fillStyle = '#ffffff'
     ctx.font = 'bold 48px sans-serif'
     ctx.fillText(displayName, 480, 290)
@@ -541,10 +541,10 @@ const WorldDiveMapPage: React.FC = () => {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-parks-gold/20 px-4 py-1.5 text-xs font-black text-parks-gold">
               <FaPassport />
-              스쿠버 · 스킨 해외 정기 투어 다이빙 스탬프 여권
+              스쿠버 · 스킨 해외 정기 투어 공식 인증
             </span>
             <h1 className="mt-3 text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-              내 바다 도장깨기 · 스탬프 여권
+              다이빙 도장깨기
             </h1>
             <p className="mt-2 text-base text-cyan-100/90 leading-relaxed">
               지도에서 다녀온 바다를 눌러 <strong className="text-parks-gold">10초 만에 도장 쾅!</strong> 사진 없이도 과거 추억 인증 OK, 다음 정기투어 희망지도 투표하세요.
@@ -583,7 +583,7 @@ const WorldDiveMapPage: React.FC = () => {
                 <span>{diverRank.title}</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-white">
-                {user ? `${user.name}님의 다이빙 여권` : '로그인하고 내 바다 도장을 모아보세요!'}
+                {user ? `${user.name}님의 다이빙 도장깨기` : '로그인하고 내 바다 도장을 모아보세요!'}
               </h2>
               <p className="text-sm sm:text-base text-cyan-100/85">
                 {user
@@ -602,7 +602,7 @@ const WorldDiveMapPage: React.FC = () => {
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-parks-gold hover:bg-white text-[#053047] font-black text-base shadow-xl transition"
                 >
                   <FaDownload />
-                  내 다이빙 여권 이미지 저장
+                  내 도장깨기 인증카드 저장
                 </button>
               ) : (
                 <Link
@@ -648,7 +648,7 @@ const WorldDiveMapPage: React.FC = () => {
                 한눈에 보는 바다 정복 지도
               </h2>
               <p className="text-xs sm:text-sm text-cyan-100/80">
-                가고 싶거나 다녀온 바다를 누르면 바로 아래 스탬프북이 열립니다.
+                가고 싶거나 다녀온 바다를 누르면 바로 아래 포인트 도장판이 열립니다.
               </p>
             </div>
             <div className="inline-flex rounded-full bg-[#021c2b] p-1 border border-white/15">
@@ -976,7 +976,7 @@ const WorldDiveMapPage: React.FC = () => {
 
           {loadingPassport ? (
             <div className="py-14 text-center text-base font-bold text-cyan-100/80">
-              다이빙 여권 도장을 불러오는 중...
+              다이빙 도장깨기 기록을 불러오는 중...
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 gap-5">
@@ -1050,7 +1050,7 @@ const WorldDiveMapPage: React.FC = () => {
                       )}
 
                       {isStamped && myLatest && (
-                        <div className="rounded-2xl bg-parks-gold/12 border border-parks-gold/35 p-4 space-y-2">
+                        <div className="rounded-2xl bg-parks-gold/15 border border-parks-gold/35 p-4 space-y-2">
                           <div className="flex items-center justify-between text-xs sm:text-sm">
                             <span className="font-black text-parks-gold">
                               내 기록 ({myLatest.diveDate}) · {myActivity?.emoji}{' '}

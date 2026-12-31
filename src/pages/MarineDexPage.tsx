@@ -146,7 +146,7 @@ const MarineDexPage: React.FC = () => {
               to="/map"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-white/25 hover:border-parks-gold text-sm font-bold text-cyan-100 hover:text-parks-gold transition"
             >
-              <FaPassport />스탬프 여권
+              <FaPassport />다이빙 도장깨기
             </Link>
             <Link
               to="/logbook"
@@ -376,7 +376,7 @@ const MarineDexPage: React.FC = () => {
 
                       {isAuto && (
                         <p className="text-xs font-bold text-emerald-300">
-                          ✓ 내 로그북·스탬프 기록에서 자동 연동됨
+                          ✓ 내 로그북·도장깨기 기록에서 자동 연동됨
                         </p>
                       )}
 

@@ -119,7 +119,7 @@ const ProfilePage: React.FC = () => {
               to="/map"
               className="inline-flex items-center justify-center rounded-lg bg-cyan-400 px-4 py-3 text-sm font-black text-[#053047] transition hover:bg-white"
             >
-              스탬프 여권 가기 →
+              다이빙 도장깨기 가기 →
             </Link>
             <Link
               to="/dex"

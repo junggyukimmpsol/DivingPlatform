@@ -193,7 +193,7 @@ const Navigation: React.FC = () => {
                   }`}
                 >
                   <FaGlobeAsia size={13} />
-                  <span>스탬프여권</span>
+                  <span>도장깨기</span>
                 </Link>
 
                 <Link
@@ -370,7 +370,7 @@ const Navigation: React.FC = () => {
               className="flex items-center justify-between p-4 text-[#053047] font-black bg-cyan-400 rounded-xl"
             >
               <span className="inline-flex items-center gap-2.5">
-                <FaGlobeAsia />스탬프 여권 · 바다 정복 지도
+                <FaGlobeAsia />다이빙 도장깨기 · 바다 지도
               </span>
               <span className="text-xs">→</span>
             </Link>
@@ -566,7 +566,7 @@ const Navigation: React.FC = () => {
             }`}
           >
             <FaGlobeAsia size={18} />
-            <span>스탬프여권</span>
+            <span>도장깨기</span>
           </Link>
           <Link
             to="/dex"

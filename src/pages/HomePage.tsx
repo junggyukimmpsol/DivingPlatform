@@ -119,7 +119,7 @@ const HomePage: React.FC = () => {
               <span className="block text-parks-gold">Parks Local Diving</span>
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-white/95 drop-shadow md:text-xl md:leading-8">
-              스탬프 여권으로 다녀온 바다를 10초 만에 기록하고, 실제 수중사진 해양생물 도감을 채우며, 검증된 동남아 7개 직계약 지점을 30초 만에 예약하세요.
+              다이빙 도장깨기로 다녀온 바다를 10초 만에 인증하고, 실제 수중사진 해양생물 도감을 채우며, 검증된 동남아 7개 직계약 지점을 30초 만에 예약하세요.
             </p>
           </div>
 
@@ -194,7 +194,7 @@ const HomePage: React.FC = () => {
               className="inline-flex items-center gap-2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-black text-[#053047] shadow-lg transition hover:bg-white sm:text-sm"
             >
               <FaGlobeAsia />
-              스탬프 여권 · 내 바다 도장깨기
+              다이빙 도장깨기 · 내 바다 지도
             </button>
             <button
               type="button"
@@ -292,7 +292,7 @@ const HomePage: React.FC = () => {
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400 text-[#053047]">
                   <FaGlobeAsia size={19} />
                 </div>
-                <h3 className="mt-4 text-lg font-black text-white">바다 스탬프 여권</h3>
+                <h3 className="mt-4 text-lg font-black text-white">다이빙 도장깨기</h3>
                 <p className="mt-2 text-xs leading-6 text-cyan-50/80">
                   세부·보홀·발리 등 12개 바다 포인트에 10초 만에 도장을 찍고, 다음 정기 투어 가고 싶은 바다에 투표하세요.
                 </p>
@@ -302,7 +302,7 @@ const HomePage: React.FC = () => {
                 onClick={() => navigate('/map')}
                 className="mt-5 self-start rounded-full bg-cyan-400 px-4 py-2 text-xs font-black text-[#053047] transition hover:bg-white"
               >
-                스탬프 여권 열기 →
+                도장깨기 열기 →
               </button>
             </div>
 
