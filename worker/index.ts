@@ -207,7 +207,7 @@ type PortOnePayment = {
 
 const SESSION_COOKIE = 'diving_session'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30
-const MAX_CERTIFICATE_IMAGE_BYTES = 2 * 1024 * 1024
+const MAX_CERTIFICATE_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_CERTIFICATE_IMAGE_MB = MAX_CERTIFICATE_IMAGE_BYTES / 1024 / 1024
 const EMAIL_VERIFICATION_MAX_AGE_MS = 1000 * 60 * 60 * 24
 const PASSWORD_HASH_ITERATIONS = 100000
@@ -3342,7 +3342,7 @@ const handleCommunityToggleLike = async (request: Request, env: Env, postId: str
   return json({ ok: true, liked, likeCount: Number(updated?.like_count || 0) })
 }
 
-const MAX_DIVE_MAP_IMAGE_BYTES = 4 * 1024 * 1024
+const MAX_DIVE_MAP_IMAGE_BYTES = 10 * 1024 * 1024
 
 const VALID_WORLD_MAP_SPOTS = new Set([
   'cebu',
@@ -3715,7 +3715,7 @@ const handleDiveMapUploadPhoto = async (request: Request, env: Env) => {
     return json({ error: '이미지 파일만 업로드할 수 있습니다.' }, { status: 400 })
   }
   if (file.size > MAX_DIVE_MAP_IMAGE_BYTES) {
-    return json({ error: '사진은 4MB 이하로 업로드해 주세요.' }, { status: 400 })
+    return json({ error: '사진은 10MB 이하로 업로드해 주세요.' }, { status: 400 })
   }
 
   await ensureWorldMapAndDexTables(env)
@@ -4379,7 +4379,7 @@ const handleDivePassportStamp = async (request: Request, env: Env) => {
       return json({ error: '사진 파일만 업로드할 수 있습니다.' }, { status: 400 })
     }
     if (photoFile.size > MAX_DIVE_MAP_IMAGE_BYTES) {
-      return json({ error: '사진은 4MB 이하로 업로드해 주세요.' }, { status: 400 })
+      return json({ error: '사진은 10MB 이하로 업로드해 주세요.' }, { status: 400 })
     }
   }
 

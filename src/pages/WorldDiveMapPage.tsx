@@ -17,6 +17,7 @@ import {
 } from 'react-icons/fa'
 import { useAuth } from '../contexts/AuthContext'
 import { WORLD_DIVE_SPOTS } from '../data/worldDiveSpots'
+import { compressImageForUpload, formatFileSize } from '../utils/imageResize'
 
 type ActivityType = 'scuba' | 'skin' | 'dsd'
 type StampCondition = 'clear' | 'normal' | 'cloudy'
@@ -243,6 +244,8 @@ const WorldDiveMapPage: React.FC = () => {
   const [stampTourCode, setStampTourCode] = useState(urlTourCode)
   const [stampPhotoFile, setStampPhotoFile] = useState<File | null>(null)
   const [stampPhotoPreview, setStampPhotoPreview] = useState<string | null>(null)
+  const [stampPhotoOptimizing, setStampPhotoOptimizing] = useState(false)
+  const [stampPhotoInfo, setStampPhotoInfo] = useState<string | null>(null)
   const [stampSubmitting, setStampSubmitting] = useState(false)
   const [stampError, setStampError] = useState<string | null>(null)
 
@@ -363,7 +366,41 @@ const WorldDiveMapPage: React.FC = () => {
     setStampNote('')
     setStampTourCode(urlTourCode)
     setStampPhotoFile(null)
+    setStampPhotoOptimizing(false)
+    setStampPhotoInfo(null)
     setStampError(null)
+  }
+
+  const handleStampPhotoChange = async (file: File | null) => {
+    setStampError(null)
+    if (!file) {
+      setStampPhotoFile(null)
+      setStampPhotoInfo(null)
+      return
+    }
+    setStampPhotoOptimizing(true)
+    setStampPhotoInfo('고화질 사진 용량을 자동으로 줄이는 중...')
+    try {
+      const result = await compressImageForUpload(file, {
+        maxEdge: 1600,
+        maxBytes: 1.5 * 1024 * 1024,
+        fallbackMaxBytes: 10 * 1024 * 1024,
+      })
+      setStampPhotoFile(result.file)
+      if (result.wasResized && result.compressedBytes < result.originalBytes) {
+        setStampPhotoInfo(
+          `자동 최적화 완료 (${formatFileSize(result.originalBytes)} → ${formatFileSize(result.compressedBytes)})`,
+        )
+      } else {
+        setStampPhotoInfo(`업로드 준비 완료 (${formatFileSize(result.compressedBytes)})`)
+      }
+    } catch (err) {
+      setStampPhotoFile(null)
+      setStampPhotoInfo(null)
+      setStampError(err instanceof Error ? err.message : '사진을 처리하지 못했습니다.')
+    } finally {
+      setStampPhotoOptimizing(false)
+    }
   }
 
   useEffect(() => {
@@ -1536,20 +1573,32 @@ const WorldDiveMapPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-black text-white mb-1.5">
-                    5. 사진 올리기 (선택)
+                    5. 사진 올리기 (선택 · 용량 자동 조절)
                   </label>
                   <label className="flex items-center justify-center gap-2 w-full rounded-2xl border-2 border-dashed border-white/25 hover:border-parks-gold bg-white/5 px-4 py-3 text-sm font-bold text-cyan-100 cursor-pointer transition">
                     <FaCamera />
                     <span className="truncate">
-                      {stampPhotoFile ? stampPhotoFile.name : '사진 선택 (없어도 OK)'}
+                      {stampPhotoOptimizing
+                        ? '사진 용량 줄이는 중...'
+                        : stampPhotoFile
+                          ? stampPhotoFile.name
+                          : '사진 선택 (없어도 OK)'}
                     </span>
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={stampPhotoOptimizing}
                       className="sr-only"
-                      onChange={(e) => setStampPhotoFile(e.target.files?.[0] || null)}
+                      onChange={(e) => {
+                        const picked = e.target.files?.[0] || null
+                        e.target.value = ''
+                        void handleStampPhotoChange(picked)
+                      }}
                     />
                   </label>
+                  {stampPhotoInfo && (
+                    <p className="mt-1.5 text-xs font-bold text-emerald-300">{stampPhotoInfo}</p>
+                  )}
                 </div>
               </div>
 
@@ -1562,7 +1611,10 @@ const WorldDiveMapPage: React.FC = () => {
                   />
                   <button
                     type="button"
-                    onClick={() => setStampPhotoFile(null)}
+                    onClick={() => {
+                      setStampPhotoFile(null)
+                      setStampPhotoInfo(null)
+                    }}
                     className="absolute top-2 right-2 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white"
                   >
                     사진 빼기
@@ -1615,16 +1667,18 @@ const WorldDiveMapPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={stampSubmitting}
+                  disabled={stampSubmitting || stampPhotoOptimizing}
                   className="flex-1 py-4 rounded-2xl bg-parks-gold hover:bg-white disabled:opacity-60 text-[#053047] font-black text-lg shadow-xl transition"
                 >
-                  {stampSubmitting
-                    ? '도장 찍는 중...'
-                    : stampTourCode.trim()
-                      ? '👑 공식 골드 도장 쾅!'
-                      : stampPhotoFile
-                        ? '📷 포토 인증 도장 쾅!'
-                        : '도장 쾅! 찍기'}
+                  {stampPhotoOptimizing
+                    ? '사진 용량 최적화 중...'
+                    : stampSubmitting
+                      ? '도장 찍는 중...'
+                      : stampTourCode.trim()
+                        ? '👑 공식 골드 도장 쾅!'
+                        : stampPhotoFile
+                          ? '📷 포토 인증 도장 쾅!'
+                          : '도장 쾅! 찍기'}
                 </button>
               </div>
             </form>

@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { FaCertificate, FaCheckCircle, FaClipboardList, FaClock, FaRulerVertical, FaSave, FaSignOutAlt, FaWeight } from 'react-icons/fa'
 import FormField from '../components/auth/FormField'
 import { useAuth } from '../contexts/AuthContext'
-import { getCertificateImageSizeError, MAX_CERTIFICATE_IMAGE_MB } from '../constants/upload'
+import { compressImageForUpload } from '../utils/imageResize'
 
 type ReservationItem = {
   locationName: string
@@ -91,8 +91,14 @@ const ProfilePage: React.FC = () => {
     try {
       const formData = new FormData(event.currentTarget)
       const image = formData.get('certificationImage')
-      const imageError = getCertificateImageSizeError(image instanceof File && image.size > 0 ? image : null)
-      if (imageError) throw new Error(imageError)
+      if (image instanceof File && image.size > 0) {
+        const compressed = await compressImageForUpload(image, {
+          maxEdge: 1600,
+          maxBytes: 1.5 * 1024 * 1024,
+          fallbackMaxBytes: 5 * 1024 * 1024,
+        })
+        formData.set('certificationImage', compressed.file)
+      }
 
       await updateProfile(formData)
       setSuccess('다이빙 정보가 저장되었습니다.')
@@ -243,7 +249,7 @@ const ProfilePage: React.FC = () => {
                 accept="image/*"
                 className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300 file:mr-4 file:rounded-md file:border-0 file:bg-parks-gold file:px-3 file:py-2 file:text-sm file:font-bold file:text-ocean-dark"
               />
-              <span className="mt-2 block text-xs text-slate-400">이미지 파일만 가능, 최대 {MAX_CERTIFICATE_IMAGE_MB}MB</span>
+              <span className="mt-2 block text-xs text-slate-400">고화질 스마트폰 사진도 업로드 전 자동으로 용량이 최적화됩니다.</span>
             </label>
             <div className="rounded-lg border border-white/10 bg-white/5 p-4">
               <p className="text-sm font-bold text-slate-200">현재 자격증</p>
