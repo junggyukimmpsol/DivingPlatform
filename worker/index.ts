@@ -24,6 +24,11 @@ type WorkerExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void
 }
 
+type ScheduledController = {
+  cron: string
+  scheduledTime: number
+}
+
 type Env = {
   DB?: D1Database
   CERT_BUCKET?: R2Bucket
@@ -623,7 +628,271 @@ const deletePendingUser = async (env: Env, userId: string) => {
   await env.DB!.prepare('DELETE FROM users WHERE id = ? AND email_verified_at IS NULL').bind(userId).run()
 }
 
-const handleRegister = async (request: Request, env: Env) => {
+const SITE_PUBLIC_URL = 'https://divingplatform.parkslocaldiving.workers.dev'
+
+const parseUtcTimestamp = (value?: string | Date | null): Date | null => {
+  if (!value) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  const trimmed = String(value).trim()
+  if (!trimmed) return null
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed
+  const parsed = new Date(normalized)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+const formatKstDateTime = (value?: string | Date | null) => {
+  const date = parseUtcTimestamp(value) || new Date()
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date)
+  const map = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute} KST`
+}
+
+const formatKstDateLabel = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const map = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${map.year}-${map.month}-${map.day}`
+}
+
+const sendNewSignupAdminNotification = async (env: Env, info: { name: string; email: string }) => {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return
+
+  let totalUsers: number | null = null
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM users').first<{ cnt: number }>()
+      if (row) totalUsers = Number(row.cnt || 0)
+    } catch (caught) {
+      console.error('Failed to count users for signup notification', caught)
+    }
+  }
+
+  const adminEmail = env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL
+  const signupTimeKst = formatKstDateTime(new Date())
+  const subject = totalUsers !== null
+    ? `[Parks Local Diving] 신규 회원가입: ${info.name}님 (누적 ${totalUsers}명)`
+    : `[Parks Local Diving] 신규 회원가입: ${info.name}님`
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM,
+      to: [adminEmail],
+      subject,
+      html: `
+        <div style="font-family:Arial,sans-serif;line-height:1.65;color:#0f172a;max-width:560px">
+          <h2 style="margin:0 0 12px;color:#0f172a">새로운 회원이 가입했습니다</h2>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;margin-bottom:16px">
+            <ul style="margin:0;padding-left:18px">
+              <li><strong>이름:</strong> ${escapeHtml(info.name)}</li>
+              <li><strong>이메일:</strong> ${escapeHtml(info.email)}</li>
+              <li><strong>가입 시각:</strong> ${escapeHtml(signupTimeKst)}</li>
+              ${totalUsers !== null ? `<li><strong>누적 회원 수:</strong> ${totalUsers.toLocaleString('ko-KR')}명</li>` : ''}
+            </ul>
+          </div>
+          <p style="font-size:13px;color:#64748b;margin:0">
+            <a href="${SITE_PUBLIC_URL}" style="color:#0284c7;text-decoration:none">Parks Local Diving 바로가기 &rarr;</a>
+          </p>
+        </div>
+      `,
+    }),
+  })
+
+  if (!response.ok) {
+    const detail = await response.text()
+    console.error('Signup admin notification email failed', { status: response.status, detail: detail.slice(0, 500) })
+  }
+}
+
+const sendDailyTrackingDigest = async (env: Env) => {
+  if (!env.DB || !env.RESEND_API_KEY || !env.EMAIL_FROM) return
+
+  for (const ensureFn of [ensureScubaPlatformTables, ensureWorldMapAndDexTables, ensureExpeditionInquiriesTable]) {
+    try {
+      await ensureFn(env)
+    } catch (caught) {
+      console.error('Daily digest table ensure failed', caught)
+    }
+  }
+
+  const safeCount = async (sql: string) => {
+    try {
+      const row = await env.DB!.prepare(sql).first<{ cnt: number }>()
+      return Number(row?.cnt || 0)
+    } catch {
+      return 0
+    }
+  }
+
+  const [newUsersRes, signups7d, totalUsers, stamps24h, stampsTotal, dex24h, dexTotal, logs24h, logsTotal, posts24h, postsTotal, comments24h, commentsTotal, orders24hRow, ordersTotal, inquiries24h, inquiriesTotal] = await Promise.all([
+    env.DB.prepare(
+      `SELECT name, email, created_at
+       FROM users
+       WHERE created_at >= datetime('now', '-24 hours')
+       ORDER BY created_at DESC`,
+    ).all<{ name: string; email: string; created_at: string }>().catch(() => ({ results: [] as { name: string; email: string; created_at: string }[] })),
+    safeCount("SELECT COUNT(*) AS cnt FROM users WHERE created_at >= datetime('now', '-7 days')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM users'),
+    safeCount("SELECT COUNT(*) AS cnt FROM dive_point_stamps WHERE created_at >= datetime('now', '-24 hours')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM dive_point_stamps'),
+    safeCount("SELECT COUNT(*) AS cnt FROM user_marine_dex WHERE image_key IS NOT NULL AND COALESCE(updated_at, spotted_at) >= datetime('now', '-24 hours')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM user_marine_dex WHERE image_key IS NOT NULL'),
+    safeCount("SELECT COUNT(*) AS cnt FROM dive_logs WHERE created_at >= datetime('now', '-24 hours')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM dive_logs'),
+    safeCount("SELECT COUNT(*) AS cnt FROM community_posts WHERE created_at >= datetime('now', '-24 hours')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM community_posts'),
+    safeCount("SELECT COUNT(*) AS cnt FROM community_comments WHERE created_at >= datetime('now', '-24 hours')"),
+    safeCount('SELECT COUNT(*) AS cnt FROM community_comments'),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount_krw), 0) AS revenue
+       FROM paid_orders
+       WHERE status = 'paid' AND COALESCE(paid_at, created_at) >= datetime('now', '-24 hours')`,
+    ).first<{ cnt: number; revenue: number }>().catch(() => null),
+    safeCount("SELECT COUNT(*) AS cnt FROM paid_orders WHERE status = 'paid'"),
+    safeCount("SELECT COUNT(*) AS cnt FROM expedition_inquiries WHERE status != 'cancelled' AND created_at >= datetime('now', '-24 hours')"),
+    safeCount("SELECT COUNT(*) AS cnt FROM expedition_inquiries WHERE status != 'cancelled'"),
+  ])
+
+  const newUsers = newUsersRes.results || []
+  const orders24hCount = Number(orders24hRow?.cnt || 0)
+  const orders24hRevenue = Number(orders24hRow?.revenue || 0)
+  const kstDateLabel = formatKstDateLabel()
+  const reportTimeKst = formatKstDateTime(new Date())
+  const adminEmail = env.ORDER_NOTIFICATION_EMAIL || DEFAULT_ORDER_NOTIFICATION_EMAIL
+
+  const newUserRowsHtml = newUsers.length > 0
+    ? `
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px">
+        <thead>
+          <tr style="background:#f1f5f9">
+            <th style="padding:8px 10px;text-align:left;border-bottom:1px solid #cbd5e1">이름</th>
+            <th style="padding:8px 10px;text-align:left;border-bottom:1px solid #cbd5e1">이메일</th>
+            <th style="padding:8px 10px;text-align:left;border-bottom:1px solid #cbd5e1">가입 시각</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${newUsers
+            .map(
+              (u) => `
+                <tr>
+                  <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:600">${escapeHtml(u.name)}</td>
+                  <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0">${escapeHtml(u.email)}</td>
+                  <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#475569">${escapeHtml(formatKstDateTime(u.created_at))}</td>
+                </tr>
+              `,
+            )
+            .join('')}
+        </tbody>
+      </table>
+    `
+    : '<p style="margin:0 0 20px;padding:12px 14px;background:#f8fafc;border-radius:8px;color:#64748b;font-size:13px">최근 24시간 동안 신규 가입자가 없었습니다.</p>'
+
+  const activityRows: Array<{ label: string; recent: string; total: string }> = [
+    { label: '다이빙 도장깨기 (스탬프)', recent: `${stamps24h.toLocaleString('ko-KR')}건`, total: `${stampsTotal.toLocaleString('ko-KR')}건` },
+    { label: '해양생물 도감 (사진 인증)', recent: `${dex24h.toLocaleString('ko-KR')}건`, total: `${dexTotal.toLocaleString('ko-KR')}건` },
+    { label: '다이빙 로그북', recent: `${logs24h.toLocaleString('ko-KR')}건`, total: `${logsTotal.toLocaleString('ko-KR')}건` },
+    { label: '커뮤니티 새 글', recent: `${posts24h.toLocaleString('ko-KR')}건`, total: `${postsTotal.toLocaleString('ko-KR')}건` },
+    { label: '커뮤니티 댓글', recent: `${comments24h.toLocaleString('ko-KR')}건`, total: `${commentsTotal.toLocaleString('ko-KR')}건` },
+    {
+      label: '예약 결제 완료',
+      recent: orders24hCount > 0 ? `${orders24hCount.toLocaleString('ko-KR')}건 (${formatKrw(orders24hRevenue)})` : '0건',
+      total: `${ordersTotal.toLocaleString('ko-KR')}건`,
+    },
+    { label: '원정대 사전신청', recent: `${inquiries24h.toLocaleString('ko-KR')}건`, total: `${inquiriesTotal.toLocaleString('ko-KR')}건` },
+  ]
+
+  const activityRowsHtml = activityRows
+    .map(
+      (row) => `
+        <tr>
+          <td style="padding:9px 10px;border-bottom:1px solid #e2e8f0">${escapeHtml(row.label)}</td>
+          <td style="padding:9px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#0f172a">${escapeHtml(row.recent)}</td>
+          <td style="padding:9px 10px;border-bottom:1px solid #e2e8f0;text-align:right;color:#475569">${escapeHtml(row.total)}</td>
+        </tr>
+      `,
+    )
+    .join('')
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM,
+      to: [adminEmail],
+      subject: `[Parks 일일 리포트 ${kstDateLabel}] 신규 가입 ${newUsers.length}명 (누적 ${totalUsers}명)`,
+      html: `
+        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px">
+          <h2 style="margin:0 0 6px">Parks Local Diving 일일 리포트 (${escapeHtml(kstDateLabel)})</h2>
+          <p style="margin:0 0 18px;font-size:13px;color:#64748b">집계 기준: ${escapeHtml(reportTimeKst)} · 최근 24시간 요약</p>
+
+          <table style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 20px">
+            <tr>
+              <td style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px 14px;width:33%">
+                <div style="font-size:12px;color:#0369a1">최근 24시간 가입</div>
+                <div style="font-size:22px;font-weight:700;color:#0c4a6e">${newUsers.length.toLocaleString('ko-KR')}명</div>
+              </td>
+              <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;width:33%">
+                <div style="font-size:12px;color:#475569">최근 7일 가입</div>
+                <div style="font-size:22px;font-weight:700;color:#0f172a">${signups7d.toLocaleString('ko-KR')}명</div>
+              </td>
+              <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;width:33%">
+                <div style="font-size:12px;color:#475569">누적 전체 회원</div>
+                <div style="font-size:22px;font-weight:700;color:#0f172a">${totalUsers.toLocaleString('ko-KR')}명</div>
+              </td>
+            </tr>
+          </table>
+
+          <h3 style="margin:0 0 8px;font-size:15px">최근 24시간 신규 가입자</h3>
+          ${newUserRowsHtml}
+
+          <h3 style="margin:0 0 8px;font-size:15px">플랫폼 활동 현황</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px">
+            <thead>
+              <tr style="background:#f1f5f9">
+                <th style="padding:9px 10px;text-align:left;border-bottom:1px solid #cbd5e1">항목</th>
+                <th style="padding:9px 10px;text-align:right;border-bottom:1px solid #cbd5e1">최근 24시간</th>
+                <th style="padding:9px 10px;text-align:right;border-bottom:1px solid #cbd5e1">누적</th>
+              </tr>
+            </thead>
+            <tbody>${activityRowsHtml}</tbody>
+          </table>
+
+          <p style="font-size:13px;color:#64748b;margin:0">
+            <a href="${SITE_PUBLIC_URL}" style="color:#0284c7;text-decoration:none">Parks Local Diving 사이트 열기 &rarr;</a>
+          </p>
+        </div>
+      `,
+    }),
+  })
+
+  if (!response.ok) {
+    const detail = await response.text()
+    console.error('Daily tracking digest email failed', { status: response.status, detail: detail.slice(0, 500) })
+  }
+}
+
+const handleRegister = async (request: Request, env: Env, ctx: WorkerExecutionContext) => {
   const setupError = requireBindings(env)
   if (setupError) return setupError
 
@@ -666,6 +935,11 @@ const handleRegister = async (request: Request, env: Env) => {
 
     const session = await signSession(existing.id, env.AUTH_SECRET!)
     const userWithProfile = await getUserWithProfile(env, existing.id)
+    ctx.waitUntil(
+      sendNewSignupAdminNotification(env, { name, email }).catch((caught) =>
+        console.error('Signup admin notification failed', caught),
+      ),
+    )
     return json(
       {
         user: userWithProfile,
@@ -697,6 +971,11 @@ const handleRegister = async (request: Request, env: Env) => {
 
   const session = await signSession(userId, env.AUTH_SECRET!)
   const userWithProfile = await getUserWithProfile(env, userId)
+  ctx.waitUntil(
+    sendNewSignupAdminNotification(env, { name, email }).catch((caught) =>
+      console.error('Signup admin notification failed', caught),
+    ),
+  )
 
   return json(
     {
@@ -4808,7 +5087,7 @@ export default {
       }
 
       if (url.pathname === '/api/auth/register' && request.method === 'POST') {
-        return handleRegister(request, env)
+        return handleRegister(request, env, ctx)
       }
       if (url.pathname === '/api/auth/verify-email' && request.method === 'POST') {
         return handleVerifyEmail(request, env)
@@ -4904,5 +5183,12 @@ export default {
         { status: 500 },
       )
     }
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: WorkerExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      sendDailyTrackingDigest(env).catch((caught) =>
+        console.error('Daily tracking digest failed', caught),
+      ),
+    )
   },
 }
