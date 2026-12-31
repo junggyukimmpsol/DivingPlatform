@@ -3504,10 +3504,34 @@ const ensureWorldMapAndDexTables = async (env: Env) => {
         user_id TEXT NOT NULL,
         species_id TEXT NOT NULL,
         spotted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        verification_tier TEXT NOT NULL DEFAULT 'sighting',
+        image_key TEXT,
+        mime_type TEXT,
+        spot_name TEXT,
+        spotted_date TEXT,
+        note TEXT,
+        updated_at TEXT,
         PRIMARY KEY (user_id, species_id)
       )`,
     )
     .run()
+
+  const dexAlterStatements = [
+    "ALTER TABLE user_marine_dex ADD COLUMN verification_tier TEXT NOT NULL DEFAULT 'sighting'",
+    'ALTER TABLE user_marine_dex ADD COLUMN image_key TEXT',
+    'ALTER TABLE user_marine_dex ADD COLUMN mime_type TEXT',
+    'ALTER TABLE user_marine_dex ADD COLUMN spot_name TEXT',
+    'ALTER TABLE user_marine_dex ADD COLUMN spotted_date TEXT',
+    'ALTER TABLE user_marine_dex ADD COLUMN note TEXT',
+    'ALTER TABLE user_marine_dex ADD COLUMN updated_at TEXT',
+  ]
+  for (const sql of dexAlterStatements) {
+    try {
+      await env.DB!.prepare(sql).run()
+    } catch {
+      // column already exists
+    }
+  }
 
   await env
     .DB!.prepare(
@@ -4004,15 +4028,44 @@ const handleDiveMapCreateCondition = async (request: Request, env: Env) => {
   return json({ ok: true, id }, { status: 201 })
 }
 
+type UserMarineDexRow = {
+  species_id: string
+  verification_tier: string | null
+  image_key: string | null
+  mime_type: string | null
+  spot_name: string | null
+  spotted_date: string | null
+  note: string | null
+  spotted_at: string
+  updated_at: string | null
+}
+
 const loadMarineDexState = async (env: Env, userId: string) => {
   await ensureScubaPlatformTables(env)
   await ensureWorldMapAndDexTables(env)
 
-  const manualRes = await env
-    .DB!.prepare('SELECT species_id FROM user_marine_dex WHERE user_id = ?')
+  const dexRes = await env
+    .DB!.prepare(
+      `SELECT species_id, verification_tier, image_key, mime_type, spot_name, spotted_date, note, spotted_at, updated_at
+       FROM user_marine_dex
+       WHERE user_id = ?`,
+    )
     .bind(userId)
-    .all<{ species_id: string }>()
-  const manualIds = (manualRes.results || []).map((r) => r.species_id)
+    .all<UserMarineDexRow>()
+
+  const entries = (dexRes.results || [])
+    .filter((r) => Boolean(r.image_key))
+    .map((r) => ({
+      speciesId: r.species_id,
+      verificationTier: (r.verification_tier === 'selfie' ? 'selfie' : 'sighting') as 'sighting' | 'selfie',
+      imageUrl: `/api/marine-dex/${encodeURIComponent(r.species_id)}/image?v=${encodeURIComponent(r.updated_at || r.spotted_at)}`,
+      spotName: r.spot_name || '',
+      spottedDate: r.spotted_date || '',
+      note: r.note || '',
+      updatedAt: r.updated_at || r.spotted_at,
+    }))
+
+  const manualIds = entries.map((e) => e.speciesId)
 
   const [logSpecies, photoSpecies, stampSpecies] = await Promise.all([
     env
@@ -4046,7 +4099,7 @@ const loadMarineDexState = async (env: Env, userId: string) => {
     }
   }
 
-  return { manualIds, autoIds }
+  return { entries, manualIds, autoIds }
 }
 
 const handleMarineDexGet = async (request: Request, env: Env) => {
@@ -4064,30 +4117,137 @@ const handleMarineDexToggle = async (request: Request, env: Env) => {
   if (setupError) return setupError
   const userId = await getAuthenticatedUserId(request, env)
   if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  return json({ error: '해양생물 도감은 사진 업로드 인증으로만 등록할 수 있습니다.' }, { status: 400 })
+}
 
-  const body = (await request.json().catch(() => ({}))) as { speciesId?: string }
-  const speciesId = String(body.speciesId || '').trim()
+const handleMarineDexVerify = async (request: Request, env: Env) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  const form = await request.formData()
+  const speciesId = sanitizeText(form.get('speciesId')) || ''
+  const rawTier = sanitizeText(form.get('verificationTier')) || 'sighting'
+  const verificationTier: 'sighting' | 'selfie' = rawTier === 'selfie' ? 'selfie' : 'sighting'
+  const spotName = sanitizeText(form.get('spotName'))
+  const rawSpottedDate = sanitizeText(form.get('spottedDate'))
+  const spottedDate = rawSpottedDate && /^\d{4}-\d{2}-\d{2}$/.test(rawSpottedDate) ? rawSpottedDate : null
+  const note = sanitizeText(form.get('note'))
+  const fileEntry = form.get('photo')
+  const photoFile = fileEntry instanceof File && fileEntry.size > 0 ? fileEntry : null
+
   if (!VALID_MARINE_SPECIES_IDS.has(speciesId)) {
     return json({ error: '유효하지 않은 해양생물 항목입니다.' }, { status: 400 })
   }
 
   await ensureWorldMapAndDexTables(env)
-  const existing = await env
-    .DB!.prepare('SELECT species_id FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
-    .bind(userId, speciesId)
-    .first<{ species_id: string }>()
 
-  if (existing) {
-    await env
-      .DB!.prepare('DELETE FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
-      .bind(userId, speciesId)
-      .run()
+  const existing = await env
+    .DB!.prepare(
+      'SELECT verification_tier, image_key, mime_type FROM user_marine_dex WHERE user_id = ? AND species_id = ?',
+    )
+    .bind(userId, speciesId)
+    .first<{ verification_tier: string | null; image_key: string | null; mime_type: string | null }>()
+
+  let imageKey = existing?.image_key || null
+  let mimeType = existing?.mime_type || null
+
+  if (photoFile) {
+    if (!photoFile.type.startsWith('image/')) {
+      return json({ error: '이미지 파일만 업로드할 수 있습니다.' }, { status: 400 })
+    }
+    if (photoFile.size > MAX_DIVE_MAP_IMAGE_BYTES) {
+      return json({ error: '사진은 10MB 이하로 업로드해 주세요.' }, { status: 400 })
+    }
+    const ext = photoFile.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'jpg'
+    imageKey = `marine-dex/${userId}/${speciesId}/${crypto.randomUUID()}.${ext}`
+    mimeType = photoFile.type
+    await env.CERT_BUCKET!.put(imageKey, photoFile.stream(), {
+      httpMetadata: { contentType: photoFile.type },
+    })
   } else {
-    await env
-      .DB!.prepare('INSERT INTO user_marine_dex (user_id, species_id) VALUES (?, ?)')
-      .bind(userId, speciesId)
-      .run()
+    if (!imageKey) {
+      return json({ error: '인증 사진을 선택해 주세요.' }, { status: 400 })
+    }
+    if (verificationTier === 'selfie' && existing?.verification_tier !== 'selfie') {
+      return json(
+        { error: '2단계 본인 인증으로 업그레이드하려면 얼굴이 함께 나온 새 사진을 올려주세요.' },
+        { status: 400 },
+      )
+    }
   }
+
+  await env
+    .DB!.prepare(
+      `INSERT INTO user_marine_dex (
+        user_id, species_id, verification_tier, image_key, mime_type, spot_name, spotted_date, note, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(user_id, species_id) DO UPDATE SET
+        verification_tier = excluded.verification_tier,
+        image_key = excluded.image_key,
+        mime_type = excluded.mime_type,
+        spot_name = excluded.spot_name,
+        spotted_date = excluded.spotted_date,
+        note = excluded.note,
+        updated_at = CURRENT_TIMESTAMP`,
+    )
+    .bind(
+      userId,
+      speciesId,
+      verificationTier,
+      imageKey,
+      mimeType,
+      spotName ? spotName.slice(0, 80) : null,
+      spottedDate,
+      note ? note.slice(0, 300) : null,
+    )
+    .run()
+
+  const state = await loadMarineDexState(env, userId)
+  return json({ ok: true, ...state })
+}
+
+const handleMarineDexImage = async (request: Request, env: Env, speciesId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureWorldMapAndDexTables(env)
+  const row = await env
+    .DB!.prepare('SELECT image_key, mime_type FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
+    .bind(userId, speciesId)
+    .first<{ image_key: string | null; mime_type: string | null }>()
+
+  if (!row || !row.image_key) {
+    return json({ error: '인증 사진을 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  const obj = await env.CERT_BUCKET!.get(row.image_key)
+  if (!obj?.body) {
+    return json({ error: '이미지 파일을 찾을 수 없습니다.' }, { status: 404 })
+  }
+
+  return new Response(obj.body, {
+    headers: {
+      'content-type': row.mime_type || obj.httpMetadata?.contentType || 'image/jpeg',
+      'cache-control': 'private, max-age=300',
+    },
+  })
+}
+
+const handleMarineDexDelete = async (request: Request, env: Env, speciesId: string) => {
+  const setupError = requireBindings(env)
+  if (setupError) return setupError
+  const userId = await getAuthenticatedUserId(request, env)
+  if (!userId) return json({ error: '로그인이 필요합니다.' }, { status: 401 })
+
+  await ensureWorldMapAndDexTables(env)
+  await env
+    .DB!.prepare('DELETE FROM user_marine_dex WHERE user_id = ? AND species_id = ?')
+    .bind(userId, speciesId)
+    .run()
 
   const state = await loadMarineDexState(env, userId)
   return json({ ok: true, ...state })
@@ -4593,6 +4753,17 @@ export default {
       }
       if (url.pathname === '/api/marine-dex/toggle' && request.method === 'POST') {
         return handleMarineDexToggle(request, env)
+      }
+      if (url.pathname === '/api/marine-dex/verify' && request.method === 'POST') {
+        return handleMarineDexVerify(request, env)
+      }
+      const marineDexImageMatch = url.pathname.match(/^\/api\/marine-dex\/([^/]+)\/image$/)
+      if (marineDexImageMatch && request.method === 'GET') {
+        return handleMarineDexImage(request, env, decodeURIComponent(marineDexImageMatch[1]))
+      }
+      const marineDexDeleteMatch = url.pathname.match(/^\/api\/marine-dex\/([^/]+)$/)
+      if (marineDexDeleteMatch && request.method === 'DELETE') {
+        return handleMarineDexDelete(request, env, decodeURIComponent(marineDexDeleteMatch[1]))
       }
 
       if (url.pathname === '/api/logbook' && request.method === 'GET') {
